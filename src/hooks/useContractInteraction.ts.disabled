@@ -1,0 +1,394 @@
+import { useCallback, useState, useMemo } from "react"
+import { useWallets } from "@/providers/wallet-provider"
+import { useTurnkey } from "@turnkey/react-wallet-kit"
+import { TurnkeySigner } from "@turnkey/ethers"
+import { ethers } from "ethers"
+import {
+  Address,
+  parseEther,
+} from "viem"
+
+import { DEFAULT_NETWORK, networks } from "@/config/network"
+import { getPublicClient } from "@/lib/web3"
+
+export interface ContractFunction {
+  name: string
+  inputs: Array<{
+    name: string
+    type: string
+    internalType?: string
+  }>
+  outputs?: Array<{
+    name: string
+    type: string
+    internalType?: string
+  }>
+  stateMutability: "pure" | "view" | "nonpayable" | "payable"
+}
+
+export interface ExecuteContractParams {
+  contractAddress: string
+  abi: any[]
+  functionName: string
+  args?: any[]
+  value?: string // ETH value in string format
+}
+
+export interface ContractResult {
+  success: boolean
+  data?: any
+  txHash?: string
+  error?: string
+}
+
+export const useContractInteraction = () => {
+  const [isLoading, setIsLoading] = useState(false)
+  const [lastResult, setLastResult] = useState<ContractResult | null>(null)
+
+  const { httpClient } = useTurnkey()
+  const { state } = useWallets()
+  const { selectedAccount } = state
+  const { user, session } = useTurnkey()
+
+  // Memoize provider to avoid recreating on every render
+  const provider = useMemo(
+    () => new ethers.JsonRpcProvider(networks[DEFAULT_NETWORK].rpcUrl),
+    []
+  )
+
+  // Memoize authentication check
+  const isAuthenticated = useMemo(
+    () => !!(httpClient && selectedAccount?.address && session?.organizationId),
+    [httpClient, selectedAccount?.address, session?.organizationId]
+  )
+
+  // Create TurnkeySigner instance with memoization
+  const createTurnkeySigner = useCallback(() => {
+    if (!isAuthenticated || !httpClient || !selectedAccount?.address || !session?.organizationId) {
+      throw new Error("Missing required authentication. Please connect your wallet and ensure you're logged in.")
+    }
+
+    return new TurnkeySigner({
+      client: httpClient as any,
+      organizationId: session.organizationId,
+      signWith: selectedAccount.address,
+    })
+  }, [isAuthenticated, httpClient, selectedAccount?.address, session?.organizationId])
+
+  // Parse input value based on Solidity type
+  const parseInputValue = useCallback((type: string, value: string): any => {
+    if (!value.trim()) {
+      if (type.includes("uint") || type.includes("int")) return 0n
+      if (type === "bool") return false
+      if (type === "address")
+        return "0x0000000000000000000000000000000000000000"
+      if (type.includes("bytes")) return "0x"
+      if (type.includes("[]")) return []
+      return ""
+    }
+
+    try {
+      // Handle different Solidity types
+      if (type.includes("uint") || type.includes("int")) {
+        // Handle both decimal and hex inputs
+        if (value.startsWith("0x")) {
+          return BigInt(value)
+        }
+        return BigInt(value)
+      }
+
+      if (type === "bool") {
+        return value.toLowerCase() === "true" || value === "1"
+      }
+
+      if (type === "address") {
+        if (!value.startsWith("0x")) value = "0x" + value
+        // Basic validation for address length
+        if (value.length !== 42) {
+          throw new Error("Address must be 42 characters long (including 0x)")
+        }
+        return value as Address
+      }
+
+      if (type.includes("[]")) {
+        // Try to parse as JSON array
+        const parsed = JSON.parse(value)
+        if (!Array.isArray(parsed)) {
+          throw new Error("Array type requires JSON array format")
+        }
+        return parsed
+      }
+
+      if (type.includes("bytes")) {
+        if (!value.startsWith("0x")) value = "0x" + value
+        return value
+      }
+
+      // For string and other types
+      return value
+    } catch (error) {
+      throw new Error(
+        `Invalid value "${value}" for type "${type}": ${error instanceof Error ? error.message : "Unknown error"}`
+      )
+    }
+  }, [])
+
+  // Execute read-only contract function
+  const readContract = useCallback(
+    async (params: ExecuteContractParams): Promise<ContractResult> => {
+      const { contractAddress, abi, functionName, args = [] } = params
+
+      try {
+        const publicClient = getPublicClient()
+
+        console.log("Reading contract:", {
+          address: contractAddress,
+          function: functionName,
+          args: args.map((arg, i) => ({
+            index: i,
+            value: typeof arg === "bigint" ? arg.toString() : arg,
+            type: typeof arg,
+          })),
+        })
+
+        const result: unknown = await publicClient.readContract({
+          address: contractAddress as Address,
+          abi,
+          functionName,
+          args: args && args.length > 0 ? args : [],
+        })
+
+        const formattedResult =
+          typeof result === "bigint" ? (result as bigint).toString() : result
+
+        console.log("Read result:", formattedResult)
+
+        return {
+          success: true,
+          data: formattedResult,
+        }
+      } catch (error: any) {
+        console.error("Read contract failed:", error)
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : typeof error === "string"
+              ? error
+              : "Unknown error"
+        return {
+          success: false,
+          error: `Read failed: ${errorMessage}`,
+        }
+      }
+    },
+    []
+  )
+
+  // Execute write contract function
+  const writeContract = useCallback(
+    async (params: ExecuteContractParams): Promise<ContractResult> => {
+      const {
+        contractAddress,
+        abi,
+        functionName,
+        args = [],
+        value = "0",
+      } = params
+
+      if (!selectedAccount?.address) {
+        return {
+          success: false,
+          error: "No account selected. Please connect your wallet.",
+        }
+      }
+
+      try {
+        // Check authentication
+        if (!isAuthenticated) {
+          throw new Error(
+            "Missing required authentication. Please connect your wallet and ensure you're logged in."
+          )
+        }
+
+        console.log("Writing to contract:", {
+          address: contractAddress,
+          function: functionName,
+          args: args.map((arg, i) => ({
+            index: i,
+            value: typeof arg === "bigint" ? arg.toString() : arg,
+            type: typeof arg,
+          })),
+          value,
+          signer: selectedAccount.address,
+        })
+
+        // Create TurnkeySigner and connect to provider
+        const turnkeySigner = createTurnkeySigner()
+        const connectedSigner = turnkeySigner.connect(provider)
+
+        // Create contract instance
+        const contract = new ethers.Contract(contractAddress, abi, connectedSigner)
+
+        // Prepare transaction options
+        const txOptions: ethers.Overrides = {}
+        if (value !== "0") {
+          txOptions.value = ethers.parseEther(value)
+        }
+
+        // Optional: Estimate gas before sending (can help catch errors early)
+        try {
+          const gasEstimate = await contract[functionName].estimateGas(...args, txOptions)
+          txOptions.gasLimit = gasEstimate * 120n / 100n // Add 20% buffer
+          console.log("Gas estimate:", gasEstimate.toString())
+        } catch (gasError) {
+          console.warn("Gas estimation failed, proceeding without gas limit:", gasError)
+        }
+
+        console.log("Executing contract function with TurnkeySigner...")
+
+        // Execute the contract function with proper error handling
+        const tx = await contract[functionName](...args, txOptions)
+        
+        console.log("Transaction sent:", tx.hash)
+
+        // Wait for transaction confirmation for better UX (optional)
+        // const receipt = await tx.wait(1)
+        
+        return {
+          success: true,
+          txHash: tx.hash,
+        }
+      } catch (error: any) {
+        console.error("Write contract failed:", error)
+        
+        // Enhanced error handling
+        let errorMessage = "Unknown error"
+        
+        if (error instanceof Error) {
+          errorMessage = error.message
+          
+          // Handle common error types
+          if (error.message.includes("user rejected")) {
+            errorMessage = "Transaction was rejected by user"
+          } else if (error.message.includes("insufficient funds")) {
+            errorMessage = "Insufficient funds for gas fees"
+          } else if (error.message.includes("nonce too low")) {
+            errorMessage = "Transaction nonce error. Please try again."
+          } else if (error.message.includes("replacement transaction underpriced")) {
+            errorMessage = "Transaction fee too low. Please increase gas price."
+          }
+        } else if (typeof error === "string") {
+          errorMessage = error
+        } else if (error?.reason) {
+          errorMessage = error.reason
+        }
+        
+        return {
+          success: false,
+          error: `Transaction failed: ${errorMessage}`,
+        }
+      }
+    },
+    [selectedAccount, isAuthenticated, createTurnkeySigner, provider]
+  )
+
+  // Main execution function that handles both read and write
+  const executeContract = useCallback(
+    async (params: ExecuteContractParams): Promise<ContractResult> => {
+      setIsLoading(true)
+      setLastResult(null)
+
+      try {
+        // Find the function in ABI to determine if it's read-only
+        const abiFunction = params.abi.find(
+          (item: any) =>
+            item.type === "function" && item.name === params.functionName
+        )
+
+        if (!abiFunction) {
+          const result = {
+            success: false,
+            error: `Function "${params.functionName}" not found in ABI`,
+          }
+          setLastResult(result)
+          return result
+        }
+
+        // Parse arguments with type checking
+        const parsedArgs =
+          params.args?.map((arg, index) => {
+            const inputDef = abiFunction.inputs[index]
+            if (!inputDef) {
+              throw new Error(
+                `Too many arguments provided. Expected ${abiFunction.inputs.length}, got ${params.args?.length || 0}`
+              )
+            }
+            return typeof arg === "string"
+              ? parseInputValue(inputDef.type, arg)
+              : arg
+          }) || []
+
+        const executionParams = {
+          ...params,
+          args: parsedArgs,
+        }
+
+        let result: ContractResult
+
+        // Execute based on function type
+        if (
+          abiFunction.stateMutability === "view" ||
+          abiFunction.stateMutability === "pure"
+        ) {
+          result = await readContract(executionParams)
+        } else {
+          result = await writeContract(executionParams)
+        }
+
+        setLastResult(result)
+        return result
+      } catch (error: any) {
+        console.error("Contract execution failed:", error)
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : typeof error === "string"
+              ? error
+              : "Contract execution failed"
+        const result = {
+          success: false,
+          error: errorMessage,
+        }
+        setLastResult(result)
+        return result
+      } finally {
+        setIsLoading(false)
+      }
+    },
+    [readContract, writeContract, parseInputValue]
+  )
+
+  // Utility function to validate contract address
+  const isValidAddress = useCallback((address: string): boolean => {
+    return /^0x[a-fA-F0-9]{40}$/.test(address)
+  }, [])
+
+  // Utility function to get function signature
+  const getFunctionSignature = useCallback((func: ContractFunction): string => {
+    const inputs = func.inputs.map((input) => input.type).join(",")
+    return `${func.name}(${inputs})`
+  }, [])
+
+  return {
+    executeContract,
+    readContract,
+    writeContract,
+    parseInputValue,
+    isValidAddress,
+    getFunctionSignature,
+    isLoading,
+    lastResult,
+    isConnected: !!selectedAccount?.address,
+    connectedAddress: selectedAccount?.address,
+  }
+}

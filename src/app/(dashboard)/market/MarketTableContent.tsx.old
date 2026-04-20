@@ -1,0 +1,460 @@
+"use client"
+
+import { useState, useEffect, useCallback, useMemo } from "react"
+import { observer } from "mobx-react-lite"
+import { Search, RefreshCw, Filter, X, TrendingUp, TrendingDown, Flame, Gem, SlidersHorizontal } from "lucide-react"
+import { SortingState } from "@tanstack/react-table"
+
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
+import { marketStore, MarketFilterType } from "@/stores/marketStore"
+
+import MarketTable from "./MarketTable";
+import { MarketData } from "@/types/market"
+import CarouselBanner from "@/components/CarouselBanner"
+
+interface MarketTableContentProps {
+  fallbackData: MarketData[]
+}
+
+// Filter configuration extracted outside component
+const FILTER_CONFIG = {
+  OPTIONS: ["all", "new", "trending", "watchlist", "launch-pads"] as const,
+  LABELS: {
+    all: "All Markets",
+    new: "New",
+    trending: "Trending",
+    watchlist: "Watchlist",
+    "launch-pads": "Launch Pads",
+  }
+} as const
+
+// Column filter options
+const COLUMN_FILTERS = {
+  marketCap: ["All", "< $1B", "$1B - $10B", "$10B - $100B", "> $100B"],
+  liquidity: ["All", "Low", "Medium", "High", "Very Low"],
+  security: ["All", "Low", "Medium", "High"],
+  priceChange: ["All", "Positive", "Negative", "> +5%", "< -5%"],
+} as const
+
+
+
+const MarketTableContent = observer(({
+  fallbackData,
+}: MarketTableContentProps) => {
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false)
+  const [sorting, setSorting] = useState<SortingState>([])
+
+  // Initialize store with fallback data if empty
+  useEffect(() => {
+    if (marketStore.marketData.length === 0 && fallbackData.length > 0) {
+      marketStore.setMarketData(fallbackData)
+    }
+
+    // Start auto-update when component mounts  
+    marketStore.startAutoUpdate()
+
+    // Cleanup when component unmounts
+    return () => {
+      marketStore.stopAutoUpdate()
+    }
+  }, [fallbackData])
+
+  // Use MobX store for filtered data
+  const filteredData = marketStore.filteredData
+
+  // Memoized event handlers
+  const handleFilterChange = useCallback((newFilter: MarketFilterType) => {
+    marketStore.setFilter(newFilter)
+  }, [])
+
+  const handleRefresh = useCallback(() => {
+    marketStore.refresh()
+  }, [])
+
+  const handleSearchToggle = useCallback(() => {
+    setIsSearchExpanded(!isSearchExpanded)
+    if (isSearchExpanded && marketStore.searchQuery) {
+      marketStore.setSearchQuery("")
+    }
+  }, [isSearchExpanded])
+
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    marketStore.setSearchQuery(e.target.value)
+  }, [])
+
+  const handleColumnFilterChange = useCallback((column: string, value: string) => {
+    marketStore.setColumnFilter(column as any, value)
+  }, [])
+
+  const handleClearAllFilters = useCallback(() => {
+    marketStore.resetFilters()
+    setIsSearchExpanded(false)
+  }, [])
+
+  const formatLastUpdated = useCallback((date: Date | null) => {
+    if (!date) return "Never updated"
+    return `Last updated: ${new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(date)}`
+  }, [])
+
+  // Memoized filter buttons
+  const filterButtons = useMemo(() => (
+    FILTER_CONFIG.OPTIONS.map((key) => {
+      const count = marketStore.filterCounts[key as keyof typeof marketStore.filterCounts] ?? 0
+      const isActive = marketStore.filter === key
+
+      return (
+        <Button
+          key={key}
+          variant={isActive ? "default" : "outline"}
+          size="sm"
+          onClick={() => handleFilterChange(key)}
+          className={`gap-2 ${isActive ? 'bg-primary text-primary-foreground' : ''}`}
+        >
+          {FILTER_CONFIG.LABELS[key as keyof typeof FILTER_CONFIG.LABELS]}
+          <span className={`rounded-full px-2 py-0.5 text-xs ${isActive ? 'bg-blue-500/20 text-blue-500' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300'
+            }`}>
+            {count}
+          </span>
+        </Button>
+      )
+    })
+  ), [marketStore.filter, marketStore.filterCounts, handleFilterChange])
+
+  const hasActiveFilters = useMemo(() => {
+    return marketStore.hasActiveFilters
+  }, [marketStore.hasActiveFilters])
+
+  return (
+    <TooltipProvider>
+      <div className="space-y-2 md:space-y-4">
+        <CarouselBanner />
+
+        {/* Header with filters and controls */}
+        <div className="flex flex-row items-center justify-between ">
+          {/* Left side - Filter buttons */}
+          <div className="flex flex-wrap items-center w-full sm:w-auto">
+            {/* Mobile: QuickFilter button */}
+            <div className="sm:hidden">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="font-medium">
+                    {FILTER_CONFIG.LABELS[marketStore.filter as keyof typeof FILTER_CONFIG.LABELS]}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {filterButtons}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+            {/* Desktop: row of buttons */}
+            <div className="hidden sm:flex flex-wrap items-center gap-2">
+              {filterButtons}
+            </div>
+          </div>
+
+          {/* Right side - Search, Advanced Filters, and Refresh */}
+          <div className="flex flex-col sm:flex-row items-end sm:items-center w-full sm:w-auto justify-end">
+            {/* Buttons row: Search toggle, Advanced Filters, Refresh */}
+            <div className="flex items-center gap-2 w-full justify-end">
+              {/* Search */}
+              <div className="flex items-center gap-2">
+                {isSearchExpanded && (
+                  <div className="hidden sm:block">
+                    <Input
+                      placeholder="Search coins, market cap, volume..."
+                      value={marketStore.searchQuery}
+                      onChange={handleSearchChange}
+                      className="w-full sm:w-64 transition-all duration-200"
+                      autoFocus
+                    />
+                  </div>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSearchToggle}
+                  className={`gap-2`}
+                >
+                  {isSearchExpanded ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+                </Button>
+              </div>
+
+              {/* Advanced Filters & Sorting */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" />
+                    <span className="hidden sm:inline">Filters</span>
+                    {(hasActiveFilters || sorting.length > 0) && (
+                      <span className="ml-1 rounded-full bg-primary/20 px-1.5 py-0.5 text-xs">
+                        {marketStore.activeFilterCount + (sorting.length > 0 ? 1 : 0)}
+                      </span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[340px] sm:w-[400px] max-h-[600px] overflow-y-auto" align="end">
+                  <div className="space-y-4">
+                    {/* Header with Clear All */}
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-medium">Sort & Filter</h4>
+                      {(sorting.length > 0 || hasActiveFilters) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSorting([])
+                            handleClearAllFilters()
+                          }}
+                          className="text-xs"
+                        >
+                          Clear All
+                        </Button>
+                      )}
+                    </div>
+
+                    {/* Quick Sort Buttons */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium text-muted-foreground">Quick Sort</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          size="sm"
+                          variant={sorting[0]?.id === 'priceChange' && sorting[0]?.desc ? 'default' : 'outline'}
+                          onClick={() => setSorting([{ id: 'priceChange', desc: true }])}
+                          className="justify-start gap-2"
+                        >
+                          <TrendingUp className="h-4 w-4" />
+                          Top Gainers
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={sorting[0]?.id === 'priceChange' && !sorting[0]?.desc ? 'default' : 'outline'}
+                          onClick={() => setSorting([{ id: 'priceChange', desc: false }])}
+                          className="justify-start gap-2"
+                        >
+                          <TrendingDown className="h-4 w-4" />
+                          Top Losers
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={sorting[0]?.id === 'volume' && sorting[0]?.desc ? 'default' : 'outline'}
+                          onClick={() => setSorting([{ id: 'volume', desc: true }])}
+                          className="justify-start gap-2"
+                        >
+                          <Flame className="h-4 w-4" />
+                          Most Volume
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={sorting[0]?.id === 'marketCap' && sorting[0]?.desc ? 'default' : 'outline'}
+                          onClick={() => setSorting([{ id: 'marketCap', desc: true }])}
+                          className="justify-start gap-2"
+                        >
+                          <Gem className="h-4 w-4" />
+                          Highest Cap
+                        </Button>
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Advanced Sorting */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium text-muted-foreground">Advanced Sort</div>
+                      <Select
+                        value={`${sorting[0]?.id || 'name'}_${sorting[0]?.desc ? 'desc' : 'asc'}`}
+                        onValueChange={(value) => {
+                          const [field, order] = value.split('_')
+                          setSorting([{
+                            id: field,
+                            desc: order === 'desc'
+                          }])
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select sorting" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="name_asc">Name (A-Z)</SelectItem>
+                          <SelectItem value="name_desc">Name (Z-A)</SelectItem>
+                          <SelectItem value="price_asc">Price (Low to High)</SelectItem>
+                          <SelectItem value="price_desc">Price (High to Low)</SelectItem>
+                          <SelectItem value="priceChange_asc">24h Change ↑</SelectItem>
+                          <SelectItem value="priceChange_desc">24h Change ↓</SelectItem>
+                          <SelectItem value="volume_asc">Volume (Low to High)</SelectItem>
+                          <SelectItem value="volume_desc">Volume (High to Low)</SelectItem>
+                          <SelectItem value="marketCap_asc">Market Cap (Low to High)</SelectItem>
+                          <SelectItem value="marketCap_desc">Market Cap (High to Low)</SelectItem>
+                          <SelectItem value="liquidity_asc">Liquidity (Low to High)</SelectItem>
+                          <SelectItem value="liquidity_desc">Liquidity (High to Low)</SelectItem>
+                          <SelectItem value="age_asc">Newest First</SelectItem>
+                          <SelectItem value="age_desc">Oldest First</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <Separator />
+
+                    {/* Advanced Filters */}
+                    <div className="space-y-3">
+                      <div className="text-xs font-medium text-muted-foreground">Advanced Filters</div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs font-medium text-muted-foreground">Market Cap</label>
+                          <Select
+                            value={marketStore.columnFilters.marketCap}
+                            onValueChange={(value) => handleColumnFilterChange("marketCap", value)}
+                          >
+                            <SelectTrigger className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {COLUMN_FILTERS.marketCap.map((option) => (
+                                <SelectItem key={option} value={option}>{option}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-medium text-muted-foreground">Liquidity</label>
+                          <Select
+                            value={marketStore.columnFilters.liquidity}
+                            onValueChange={(value) => handleColumnFilterChange("liquidity", value)}
+                          >
+                            <SelectTrigger className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {COLUMN_FILTERS.liquidity.map((option) => (
+                                <SelectItem key={option} value={option}>{option}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-medium text-muted-foreground">Security</label>
+                          <Select
+                            value={marketStore.columnFilters.security}
+                            onValueChange={(value) => handleColumnFilterChange("security", value)}
+                          >
+                            <SelectTrigger className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {COLUMN_FILTERS.security.map((option) => (
+                                <SelectItem key={option} value={option}>{option}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-medium text-muted-foreground">Price Change</label>
+                          <Select
+                            value={marketStore.columnFilters.priceChange}
+                            onValueChange={(value) => handleColumnFilterChange("priceChange", value)}
+                          >
+                            <SelectTrigger className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {COLUMN_FILTERS.priceChange.map((option) => (
+                                <SelectItem key={option} value={option}>{option}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* Refresh Button with Tooltip */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRefresh}
+                    disabled={marketStore.isLoading}
+                    className="gap-2"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${marketStore.isLoading ? 'animate-spin' : ''}`} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="bg-card2 text-xs">
+                  <p>{formatLastUpdated(marketStore.lastUpdated)}</p>
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        {/* Search input for mobile - below */}
+        {isSearchExpanded && (
+          <div className="block sm:hidden w-full px-2">
+            <Input
+              placeholder="Search coins, market cap, volume..."
+              value={marketStore.searchQuery}
+              onChange={handleSearchChange}
+              className="w-full"
+              autoFocus
+            />
+          </div>
+        )}
+
+        {/* Error state */}
+        {marketStore.error && (
+          <div className="rounded-md border border-red-200 bg-red-500 p-4 text-red-800">
+            <p className="font-medium">Error loading market data:</p>
+            <p className="text-sm">{marketStore.error}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              className="mt-2"
+            >
+              Try Again
+            </Button>
+          </div>
+        )}
+
+        {/* Market Table */}
+        <MarketTable
+          data={marketStore.filteredData}
+          isLoading={marketStore.isLoading}
+          onRefresh={handleRefresh}
+          lastUpdated={marketStore.lastUpdated}
+          sorting={sorting}
+          onSortingChange={setSorting}
+        />
+
+        {/* Results count */}
+        <div className="flex items-center justify-center text-sm text-muted-foreground">
+          <span>Showing {marketStore.filteredData.length} of {marketStore.marketData.length} items</span>
+        </div>
+      </div>
+    </TooltipProvider>
+  )
+})
+
+MarketTableContent.displayName = "MarketTableContent"
+
+export default MarketTableContent

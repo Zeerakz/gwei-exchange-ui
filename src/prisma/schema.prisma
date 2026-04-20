@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id    Int    @id @default(autoincrement())
+  name  String?
+  email String? @unique
+  walletAddress String @unique
+  isAdmin     Boolean @default(false)
+}
+
+model PushSubscription {
+  id            Int      @id @default(autoincrement())
+  walletAddress String
+  endpoint      String @unique @db.VarChar(255)
+  authKey       String   // Key untuk otentikasi
+  p256dhKey     String   // Key untuk enkripsi
+  userAgent     String? @db.Text // Tipe Text untuk data User-Agent
+  ipAddress     String?  // IP perangkat pengguna (opsional)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+model ReferralCode {
+  id           Int      @id @default(autoincrement())
+  code         String   @unique // Kode referral unik
+  walletAddress String?  @unique // Wallet address yang menggunakan kode referral
+  isAdmin       Boolean @default(false)
+  used         Boolean  @default(false) // Status apakah kode sudah digunakan
+  createdAt    DateTime @default(now()) // Waktu dibuat
+  updatedAt    DateTime @updatedAt // Waktu terakhir diperbarui
+}

@@ -1,0 +1,340 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+
+    --primary: 241.31deg 100% 64.12%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: hsl(240, 15%, 16%);
+    --secondary-foreground: 0 0% 9%;
+
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: hsl(240, 10%, 6%);
+    --foreground: 0 0% 98%;
+
+    --card: 0 0% 3.9%;
+    --card-foreground: 0 0% 98%;
+
+    --popover: 0 0% 3.9%;
+    --popover-foreground: 0 0% 98%;
+
+    --primary: 0 0% 98%;
+    --primary-foreground: 0 0% 9%;
+
+    --secondary: 0 0% 14.9%;
+    --secondary-foreground: 0 0% 98%;
+
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 63.9%;
+
+    --accent: 240 14% 15%;
+    --accent-foreground: 0 0% 98%;
+
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 0 0% 14.9%;
+    --input: 0 0% 14.9%;
+    --ring: 0 0% 83.1%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* ============================================================================
+   CUSTOM ANIMATIONS
+   ============================================================================ */
+
+@keyframes bounce-once {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-bounce-once {
+  animation: bounce-once 0.5s ease-out;
+}
+
+/* ============================================================================
+   HIDE SCROLLBAR - Global and Utility Class
+   ============================================================================
+   This ensures scrollbars are hidden on all browsers and all components.
+   Works in combination with ScrollArea component modifications.
+   ============================================================================ */
+
+/* Tailwind utility class for hiding scrollbar on specific elements */
+@layer utilities {
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hide-scrollbar {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;     /* Firefox */
+  }
+}
+
+/* Global scrollbar hiding for html and body */
+html {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;     /* Firefox */
+}
+
+html::-webkit-scrollbar {
+  display: none;  /* Chrome, Safari, Opera */
+}
+
+body {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;     /* Firefox */
+}
+
+body::-webkit-scrollbar {
+  display: none;  /* Chrome, Safari, Opera */
+}
+
+#turnkey-default-iframe-element-id {
+  filter: brightness(0.96);
+  width: 100%;
+  height: 100%;
+}
+
+/* ============================================================================
+   TURNKEY WALLET KIT CUSTOM STYLES - TAILWIND v3 WORKAROUND
+   ============================================================================
+
+   ⚠️  IMPORTANT: These custom styles are a workaround for Tailwind v3.
+
+   When upgrading to Tailwind v4:
+   1. Remove all custom Turnkey styles below (lines 84-250)
+   2. Import official Turnkey styles in layout.tsx:
+      import "@turnkey/react-wallet-kit/dist/styles.css"
+   3. Uncomment wallet-kit in tailwind.config.js content array
+
+   The official Turnkey styles use Tailwind v4 syntax which is incompatible
+   with our current Tailwind v3 setup. These custom overrides match our
+   app's Dialog component styling (card2 background, etc).
+
+   ============================================================================ */
+
+/* Backdrop - Match DialogOverlay (bg-black/80) */
+.tk-modal.fixed.inset-0 {
+  background-color: rgba(0, 0, 0, 0.8) !important;
+  backdrop-filter: none !important;
+}
+
+/* Modal Container - Match DialogContent styling with card2 background */
+.bg-modal-background-light,
+.dark .dark\:bg-modal-background-dark {
+  background-color: rgba(19, 19, 25, 1) !important; /* card2 color */
+  border: 1px solid hsl(var(--border)) !important;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1) !important;
+  border-radius: 0.5rem !important;
+}
+
+.text-modal-text-light,
+.dark .dark\:text-modal-text-dark {
+  color: hsl(var(--foreground)) !important;
+}
+
+/* Fix modal content height and width (override inline styles) */
+.tk-modal > div {
+  height: auto !important;
+  width: auto !important;
+  max-width: 32rem !important; /* 512px like sm:max-w-lg */
+  padding: 1.5rem !important; /* p-6 = 1.5rem */
+  display: block !important; /* Override flex to make title go on top */
+}
+
+/* Modal container - proper centering */
+.tk-modal {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 1rem !important;
+}
+
+/* Modal header container - override flex layout */
+.tk-modal > div > div.absolute.flex.items-center.justify-between {
+  position: relative !important; /* Change from absolute to relative */
+  display: block !important; /* Change from flex to block */
+  width: 100% !important;
+  margin-bottom: 1rem !important;
+  height: auto !important;
+}
+
+/* Hide the first empty spacer div */
+.tk-modal > div > div.absolute.flex.items-center.justify-between > div:first-child {
+  display: none !important;
+}
+
+/* Modal title - Match DialogTitle (text-lg font-semibold) */
+.tk-modal h2 {
+  color: hsl(var(--foreground)) !important;
+  font-size: 1.125rem !important; /* text-lg */
+  font-weight: 600 !important; /* font-semibold */
+  line-height: 1 !important;
+  letter-spacing: -0.025em !important; /* tracking-tight */
+  display: block !important;
+  margin-bottom: 0 !important;
+}
+
+/* Close button wrapper - position absolute in top right */
+.tk-modal > div > div.absolute.flex.items-center.justify-between > div:last-child {
+  position: absolute !important;
+  right: 0 !important;
+  top: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+/* Close button - Match DialogClose styling */
+.tk-modal button:has(svg[data-icon="xmark"]) {
+  background-color: transparent !important;
+  color: hsl(var(--foreground)) !important;
+  opacity: 0.7 !important;
+  border: none !important;
+  border-radius: 0.125rem !important; /* rounded-sm */
+  padding: 0.5rem !important;
+  transition: opacity 150ms ease-in-out !important;
+  width: auto !important;
+  height: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.tk-modal button:has(svg[data-icon="xmark"]):hover {
+  opacity: 1 !important;
+  background-color: transparent !important;
+  transform: none !important;
+}
+
+/* Description text - Match DialogDescription (text-sm text-muted-foreground) */
+.tk-modal p {
+  color: hsl(var(--muted-foreground)) !important;
+  font-size: 0.875rem !important; /* text-sm */
+  line-height: 1.5 !important;
+  margin-bottom: 1rem !important;
+}
+
+/* Override icon/input background classes */
+.bg-icon-background-light,
+.dark .dark\:bg-icon-background-dark {
+  background-color: hsl(var(--input)) !important;
+}
+
+.text-icon-text-light,
+.dark .dark\:text-icon-text-dark,
+.placeholder\:text-icon-text-light::placeholder,
+.dark .dark\:placeholder\:text-icon-text-dark::placeholder {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+/* Import wallet iframe container */
+#turnkey-import-iframe-container-id,
+#turnkey-export-iframe-container-id {
+  background-color: hsl(var(--input)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 0.5rem !important;
+}
+
+/* Input field styling */
+.tk-modal input[type="text"] {
+  background-color: hsl(var(--background)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  color: hsl(var(--foreground)) !important;
+  padding: 0.75rem !important;
+  border-radius: 0.375rem !important;
+  font-size: 0.875rem !important;
+  transition: all 150ms ease-in-out !important;
+}
+
+.tk-modal input[type="text"]:focus {
+  outline: 2px solid hsl(var(--ring)) !important;
+  outline-offset: 2px !important;
+  border-color: transparent !important;
+}
+
+/* Primary action button - Match app's Button component */
+.bg-primary-light,
+.dark .dark\:bg-primary-dark {
+  background-color: hsl(var(--primary)) !important;
+}
+
+.text-primary-text-light,
+.dark .dark\:text-primary-text-dark {
+  color: hsl(var(--primary-foreground)) !important;
+}
+
+.tk-modal button.cursor-pointer:not(:has(svg)) {
+  background-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+  font-weight: 500 !important;
+  padding: 0.75rem 1rem !important;
+  border-radius: 0.375rem !important;
+  border: none !important;
+  font-size: 0.875rem !important;
+  transition: all 150ms ease-in-out !important;
+  width: 100% !important;
+}
+
+.tk-modal button.cursor-pointer:not(:has(svg)):hover {
+  background-color: hsl(var(--primary) / 0.9) !important;
+  transform: none !important;
+}
+
+/* Error message text */
+.tk-modal p.text-red-500 {
+  color: hsl(var(--destructive)) !important;
+  font-size: 0.875rem !important;
+}
+
+/* Turnkey branding link */
+.tk-modal a {
+  color: hsl(var(--muted-foreground)) !important;
+  opacity: 0.5 !important;
+  text-decoration: none !important;
+  font-size: 0.75rem !important;
+  margin-top: 0.5rem !important;
+}
+
+.tk-modal a:hover {
+  opacity: 0.7 !important;
+}

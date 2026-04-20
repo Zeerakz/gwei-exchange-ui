@@ -1,0 +1,751 @@
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import React from 'react';
+import { useWallets } from "@/providers/wallet-provider";
+import { useTurnkey } from "@turnkey/react-wallet-kit";
+import { TurnkeySigner } from "@turnkey/ethers";
+import { ethers } from "ethers";
+import { DEFAULT_NETWORK, networks } from "@/config/network";
+
+// Types
+export interface SmartContractConfig {
+  contractAddress: string;
+  abi: any[];
+  autoDeadline?: boolean; // Default: true, adds 5 minutes to current time
+  autoDecimals?: boolean; // Default: true, automatically handles token decimals
+}
+
+export interface ContractFunction {
+  name: string;
+  inputs: Array<{
+    name: string;
+    type: string;
+    internalType?: string;
+  }>;
+  outputs?: Array<{
+    name: string;
+    type: string;
+    internalType?: string;
+  }>;
+  stateMutability: "pure" | "view" | "nonpayable" | "payable";
+}
+
+export interface ExecuteParams {
+  functionName: string;
+  args?: any[];
+  value?: string; // ETH/MON value in string format
+  gasLimit?: string; // Optional custom gas limit
+}
+
+export interface ContractResult {
+  success: boolean;
+  data?: any;
+  txHash?: string;
+  error?: string;
+  gasUsed?: string;
+}
+
+export interface SmartContractHookReturn {
+  // Contract info
+  contractAddress: string;
+  functions: ContractFunction[];
+  
+  // State
+  isLoading: boolean;
+  lastResult: ContractResult | null;
+  
+  // Connection info
+  isConnected: boolean;
+  connectedAddress?: string;
+  
+  // Core functions
+  executeFunction: (params: ExecuteParams) => Promise<ContractResult>;
+  readFunction: (functionName: string, args?: any[]) => Promise<ContractResult>;
+  writeFunction: (functionName: string, args?: any[], value?: string) => Promise<ContractResult>;
+  
+  // Utility functions
+  getFunctionByName: (name: string) => ContractFunction | undefined;
+  isReadFunction: (functionName: string) => boolean;
+  isWriteFunction: (functionName: string) => boolean;
+  estimateGas: (functionName: string, args?: any[], value?: string) => Promise<string>;
+  
+  // Token-specific helpers (if ABI contains ERC20 functions)
+  approveToken: (spenderAddress: string, amount: string) => Promise<ContractResult>;
+  checkAllowance: (ownerAddress: string, spenderAddress: string) => Promise<ContractResult>;
+  getBalance: (address: string) => Promise<ContractResult>;
+  getTokenInfo: () => Promise<{ name: string; symbol: string; decimals: number }>;
+  
+  // Advanced utilities
+  parseAmount: (amount: string, decimals?: number) => string; // Converts human-readable to wei
+  formatAmount: (amount: string, decimals?: number) => string; // Converts wei to human-readable
+  createDeadline: (minutes?: number) => string; // Creates deadline timestamp
+  batchExecute: (calls: ExecuteParams[]) => Promise<ContractResult[]>; // Parallel execution
+  sequentialExecute: (calls: ExecuteParams[], delayBetween?: number) => Promise<ContractResult[]>; // Sequential with delays
+  approveAndExecute: (tokenAddress: string, spenderAddress: string, amount: string, nextTransaction: ExecuteParams, delayBetween?: number) => Promise<{ approveResult: ContractResult; executeResult: ContractResult }>;
+  
+  // Multicall bundling - single transaction with multiple operations
+  bundleTransactions: (calls: BundledCall[]) => Promise<ContractResult>;
+  approveAndExecuteBundle: (tokenAddress: string, spenderAddress: string, amount: string, swapTransaction: ExecuteParams) => Promise<ContractResult>;
+}
+
+export interface BundledCall {
+  target: string; // Contract address
+  abi: any[];
+  functionName: string;
+  args: any[];
+  value?: string;
+}
+
+const ERC20_FUNCTIONS = ['name', 'symbol', 'decimals', 'totalSupply', 'balanceOf', 'allowance', 'approve', 'transfer', 'transferFrom'];
+
+export const useSmartContract = (config: SmartContractConfig): SmartContractHookReturn => {
+  const { contractAddress, abi, autoDeadline = true, autoDecimals = true } = config;
+  
+  const [isLoading, setIsLoading] = useState(false);
+  const [lastResult, setLastResult] = useState<ContractResult | null>(null);
+  
+  const { httpClient } = useTurnkey();
+  const { state } = useWallets();
+  const { selectedAccount } = state;
+  const { user, session } = useTurnkey();
+
+  // Memoize provider to avoid recreating on every render
+  const provider = useMemo(
+    () => new ethers.JsonRpcProvider(networks[DEFAULT_NETWORK].rpcUrl),
+    []
+  );
+
+  // Parse ABI and extract functions
+  const functions = useMemo(() => {
+    return abi.filter((item: any) => item.type === 'function') as ContractFunction[];
+  }, [abi]);
+
+  // Check if this contract has ERC20 functions
+  const hasERC20Functions = useMemo(() => {
+    const functionNames = functions.map(f => f.name);
+    return ERC20_FUNCTIONS.some(name => functionNames.includes(name));
+  }, [functions]);
+
+  // Memoize authentication check
+  const isAuthenticated = useMemo(
+    () => !!(httpClient && selectedAccount?.address && session?.organizationId),
+    [httpClient, selectedAccount?.address, session?.organizationId]
+  );
+  
+  // Cache signer to reuse the same session
+  const [cachedSigner, setCachedSigner] = useState<any>(null);
+  const [signerSessionId, setSignerSessionId] = useState<string>('');
+  
+  // Create or reuse TurnkeySigner instance
+  const createSigner = useCallback(async (forceNew: boolean = false) => {
+    if (!isAuthenticated || !httpClient || !selectedAccount?.address || !session?.organizationId) {
+      throw new Error("Not authenticated. Please connect your wallet.");
+    }
+
+    // Generate session ID to track when to recreate signer
+    const currentSessionId = `${selectedAccount.address}-${session.organizationId}`;
+
+    // Reuse cached signer if it exists and session hasn't changed
+    if (!forceNew && cachedSigner && signerSessionId === currentSessionId) {
+      console.log('Reusing cached signer session');
+      return cachedSigner;
+    }
+
+    console.log('Creating new signer session');
+    const turnkeySigner = new TurnkeySigner({
+      client: httpClient as any,
+      organizationId: session.organizationId,
+      signWith: selectedAccount.address,
+    });
+
+    const connectedSigner = turnkeySigner.connect(provider);
+
+    // Cache the signer and session ID
+    setCachedSigner(connectedSigner);
+    setSignerSessionId(currentSessionId);
+
+    return connectedSigner;
+  }, [isAuthenticated, httpClient, selectedAccount?.address, session?.organizationId, provider, cachedSigner, signerSessionId]);
+  
+  // Clear cached signer when user changes or disconnects
+  React.useEffect(() => {
+    if (!isAuthenticated) {
+      setCachedSigner(null);
+      setSignerSessionId('');
+    }
+  }, [isAuthenticated]);
+  
+  // Get function by name
+  const getFunctionByName = useCallback((name: string): ContractFunction | undefined => {
+    return functions.find(f => f.name === name);
+  }, [functions]);
+  
+  // Check if function is read-only
+  const isReadFunction = useCallback((functionName: string): boolean => {
+    const func = getFunctionByName(functionName);
+    return func ? (func.stateMutability === 'view' || func.stateMutability === 'pure') : false;
+  }, [getFunctionByName]);
+  
+  // Check if function is write function
+  const isWriteFunction = useCallback((functionName: string): boolean => {
+    const func = getFunctionByName(functionName);
+    return func ? (func.stateMutability === 'nonpayable' || func.stateMutability === 'payable') : false;
+  }, [getFunctionByName]);
+  
+  // Create deadline timestamp (5 minutes by default)
+  const createDeadline = useCallback((minutes: number = 5): string => {
+    return Math.floor(Date.now() / 1000 + minutes * 60).toString();
+  }, []);
+  
+  // Parse amount with decimals (converts human-readable to wei)
+  const parseAmount = useCallback((amount: string, decimals: number = 18): string => {
+    try {
+      return ethers.parseUnits(amount, decimals).toString();
+    } catch (error) {
+      console.error('Error parsing amount:', error);
+      return '0';
+    }
+  }, []);
+  
+  // Format amount from wei to human-readable
+  const formatAmount = useCallback((amount: string, decimals: number = 18): string => {
+    try {
+      return ethers.formatUnits(amount, decimals);
+    } catch (error) {
+      console.error('Error formatting amount:', error);
+      return '0';
+    }
+  }, []);
+  
+  // Estimate gas for a function call
+  const estimateGas = useCallback(async (
+    functionName: string,
+    args: any[] = [],
+    value: string = "0"
+  ): Promise<string> => {
+    try {
+      const signer = await createSigner();
+      const contract = new ethers.Contract(contractAddress, abi, signer);
+      
+      const txOptions: any = {};
+      if (value !== "0") {
+        txOptions.value = ethers.parseEther(value);
+      }
+      
+      const gasEstimate = await contract[functionName].estimateGas(...args, txOptions);
+      return gasEstimate.toString();
+    } catch (error) {
+      console.error('Gas estimation failed:', error);
+      throw new Error(`Gas estimation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }, [contractAddress, abi, createSigner]);
+  
+  // Read function (view/pure)
+  const readFunction = useCallback(async (
+    functionName: string,
+    args: any[] = []
+  ): Promise<ContractResult> => {
+    try {
+      // For read functions, we can use a provider directly (no signing needed)
+      const contract = new ethers.Contract(contractAddress, abi, provider);
+      
+      console.log(`Reading ${functionName}:`, { args });
+      
+      const result = await contract[functionName](...args);
+      
+      // Format result if it's a BigInt
+      const formattedResult = typeof result === 'bigint' ? result.toString() : result;
+      
+      console.log(`Read result for ${functionName}:`, formattedResult);
+      
+      return {
+        success: true,
+        data: formattedResult,
+      };
+    } catch (error: any) {
+      console.error(`Read function ${functionName} failed:`, error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Read function failed',
+      };
+    }
+  }, [contractAddress, abi, provider]);
+  
+  // Write function (nonpayable/payable)
+  const writeFunction = useCallback(async (
+    functionName: string,
+    args: any[] = [],
+    value: string = "0"
+  ): Promise<ContractResult> => {
+    if (!isAuthenticated) {
+      return {
+        success: false,
+        error: "Not authenticated. Please connect your wallet.",
+      };
+    }
+    
+    try {
+      const signer = await createSigner();
+      const contract = new ethers.Contract(contractAddress, abi, signer);
+      
+      // Prepare transaction options
+      const txOptions: ethers.Overrides = {};
+      if (value !== "0") {
+        txOptions.value = ethers.parseEther(value);
+      }
+      
+      // Auto-add deadline if the function expects one and autoDeadline is enabled
+      const func = getFunctionByName(functionName);
+      if (autoDeadline && func && func.inputs.some(input => input.name.toLowerCase().includes('deadline'))) {
+        const deadlineIndex = func.inputs.findIndex(input => input.name.toLowerCase().includes('deadline'));
+        if (deadlineIndex !== -1 && (!args[deadlineIndex] || args[deadlineIndex] === '0')) {
+          args[deadlineIndex] = createDeadline();
+        }
+      }
+      
+      console.log(`Writing ${functionName}:`, { args, value, txOptions });
+      
+      // Estimate gas and add buffer
+      try {
+        const gasEstimate = await contract[functionName].estimateGas(...args, txOptions);
+        txOptions.gasLimit = gasEstimate * 120n / 100n; // 20% buffer
+        console.log(`Gas estimate for ${functionName}:`, gasEstimate.toString());
+      } catch (gasError) {
+        console.warn(`Gas estimation failed for ${functionName}, proceeding without gas limit:`, gasError);
+      }
+      
+      // Execute the transaction
+      const tx = await contract[functionName](...args, txOptions);
+      
+      console.log(`Transaction sent for ${functionName}:`, tx.hash);
+      
+      return {
+        success: true,
+        txHash: tx.hash,
+      };
+    } catch (error: any) {
+      console.error(`Write function ${functionName} failed:`, error);
+      
+      // Enhanced error handling
+      let errorMessage = 'Transaction failed';
+      
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        if (error.message.includes('user rejected')) {
+          errorMessage = 'Transaction was rejected by user';
+        } else if (error.message.includes('insufficient funds')) {
+          errorMessage = 'Insufficient funds for gas fees';
+        } else if (error.message.includes('nonce too low')) {
+          errorMessage = 'Transaction nonce error. Please try again.';
+        }
+      }
+      
+      return {
+        success: false,
+        error: errorMessage,
+      };
+    }
+  }, [isAuthenticated, createSigner, contractAddress, abi, autoDeadline, getFunctionByName, createDeadline]);
+  
+  // Main execute function
+  const executeFunction = useCallback(async (params: ExecuteParams): Promise<ContractResult> => {
+    const { functionName, args = [], value = "0", gasLimit } = params;
+    
+    setIsLoading(true);
+    setLastResult(null);
+    
+    try {
+      const func = getFunctionByName(functionName);
+      if (!func) {
+        const result = {
+          success: false,
+          error: `Function "${functionName}" not found in ABI`,
+        };
+        setLastResult(result);
+        return result;
+      }
+      
+      let result: ContractResult;
+      
+      if (isReadFunction(functionName)) {
+        result = await readFunction(functionName, args);
+      } else {
+        // For write functions, apply custom gas limit if provided
+        if (gasLimit) {
+          // This would require modifying writeFunction to accept gasLimit
+          result = await writeFunction(functionName, args, value);
+        } else {
+          result = await writeFunction(functionName, args, value);
+        }
+      }
+      
+      setLastResult(result);
+      return result;
+    } catch (error: any) {
+      const errorMessage = error instanceof Error ? error.message : 'Execution failed';
+      const result = {
+        success: false,
+        error: errorMessage,
+      };
+      setLastResult(result);
+      return result;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getFunctionByName, isReadFunction, readFunction, writeFunction]);
+  
+  // Token-specific helper functions (only available if contract has ERC20 functions)
+  const approveToken = useCallback(async (spenderAddress: string, amount: string): Promise<ContractResult> => {
+    if (!hasERC20Functions) {
+      return {
+        success: false,
+        error: 'Contract does not have ERC20 approve function',
+      };
+    }
+    
+    return executeFunction({
+      functionName: 'approve',
+      args: [spenderAddress, amount],
+    });
+  }, [hasERC20Functions, executeFunction]);
+  
+  const checkAllowance = useCallback(async (ownerAddress: string, spenderAddress: string): Promise<ContractResult> => {
+    if (!hasERC20Functions) {
+      return {
+        success: false,
+        error: 'Contract does not have ERC20 allowance function',
+      };
+    }
+    
+    return readFunction('allowance', [ownerAddress, spenderAddress]);
+  }, [hasERC20Functions, readFunction]);
+  
+  const getBalance = useCallback(async (address: string): Promise<ContractResult> => {
+    if (!hasERC20Functions) {
+      return {
+        success: false,
+        error: 'Contract does not have ERC20 balanceOf function',
+      };
+    }
+    
+    return readFunction('balanceOf', [address]);
+  }, [hasERC20Functions, readFunction]);
+  
+  const getTokenInfo = useCallback(async (): Promise<{ name: string; symbol: string; decimals: number }> => {
+    if (!hasERC20Functions) {
+      throw new Error('Contract does not have ERC20 token functions');
+    }
+    
+    const [nameResult, symbolResult, decimalsResult] = await Promise.all([
+      readFunction('name'),
+      readFunction('symbol'),
+      readFunction('decimals'),
+    ]);
+    
+    return {
+      name: nameResult.success ? nameResult.data : 'Unknown',
+      symbol: symbolResult.success ? symbolResult.data : 'Unknown',
+      decimals: decimalsResult.success ? parseInt(decimalsResult.data) : 18,
+    };
+  }, [hasERC20Functions, readFunction]);
+  
+  // Sequential execute - executes transactions one after another with delays
+  const sequentialExecute = useCallback(async (
+    calls: ExecuteParams[], 
+    delayBetween: number = 2000 // 2 seconds delay between transactions
+  ): Promise<ContractResult[]> => {
+    setIsLoading(true);
+    const results: ContractResult[] = [];
+    
+    try {
+      for (let i = 0; i < calls.length; i++) {
+        const call = calls[i];
+        console.log(`Executing transaction ${i + 1} of ${calls.length}:`, call.functionName);
+        
+        // Execute the transaction
+        const result = await executeFunction(call);
+        results.push(result);
+        
+        // If transaction failed, stop the sequence
+        if (!result.success) {
+          console.error(`Transaction ${i + 1} failed, stopping sequence:`, result.error);
+          break;
+        }
+        
+        // Wait between transactions (except for the last one)
+        if (i < calls.length - 1) {
+          console.log(`Waiting ${delayBetween}ms before next transaction...`);
+          await new Promise(resolve => setTimeout(resolve, delayBetween));
+        }
+      }
+      
+      return results;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [executeFunction]);
+
+  // Batch execute multiple functions (parallel - original behavior)
+  const batchExecute = useCallback(async (calls: ExecuteParams[]): Promise<ContractResult[]> => {
+    setIsLoading(true);
+    
+    try {
+      const results = await Promise.all(
+        calls.map(call => executeFunction(call))
+      );
+      
+      return results;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [executeFunction]);
+  
+  // Execute approve + another transaction in sequence (common pattern)
+  const approveAndExecute = useCallback(async (
+    tokenAddress: string,
+    spenderAddress: string, 
+    amount: string,
+    nextTransaction: ExecuteParams,
+    delayBetween: number = 3000 // 3 seconds for approval to be confirmed
+  ): Promise<{ approveResult: ContractResult; executeResult: ContractResult }> => {
+    try {
+      console.log('Step 1: Approving token...');
+      
+      // First, approve the token using the token contract
+      const approveResult = await approveToken(spenderAddress, amount);
+      
+      if (!approveResult.success) {
+        return {
+          approveResult,
+          executeResult: { success: false, error: 'Approval failed, skipping next transaction' }
+        };
+      }
+      
+      console.log(`Step 2: Waiting ${delayBetween}ms for approval confirmation...`);
+      await new Promise(resolve => setTimeout(resolve, delayBetween));
+      
+      console.log('Step 3: Executing main transaction...');
+      
+      // Then execute the main transaction with the same signer session
+      const executeResult = await executeFunction(nextTransaction);
+      
+      return { approveResult, executeResult };
+    } catch (error: any) {
+      return {
+        approveResult: { success: false, error: 'Approval failed' },
+        executeResult: { success: false, error: error.message || 'Transaction sequence failed' }
+      };
+    }
+  }, [approveToken, executeFunction]);
+
+  // Bundle multiple transactions into a single multicall transaction
+  const bundleTransactions = useCallback(async (calls: BundledCall[]): Promise<ContractResult> => {
+    if (!isAuthenticated) {
+      return {
+        success: false,
+        error: "Not authenticated. Please connect your wallet.",
+      };
+    }
+
+    try {
+      // Create a custom multicall transaction by encoding all calls
+      const signer = await createSigner();
+      
+      // Prepare all the call data
+      const callData: string[] = [];
+      const targets: string[] = [];
+      const values: bigint[] = [];
+      
+      for (const call of calls) {
+        const contract = new ethers.Contract(call.target, call.abi, provider);
+        const functionFragment = contract.interface.getFunction(call.functionName);
+        
+        if (!functionFragment) {
+          throw new Error(`Function ${call.functionName} not found in ABI for ${call.target}`);
+        }
+        
+        // Encode the function call
+        const encodedCall = contract.interface.encodeFunctionData(
+          call.functionName, 
+          call.args || []
+        );
+        
+        callData.push(encodedCall);
+        targets.push(call.target);
+        values.push(call.value ? ethers.parseEther(call.value) : 0n);
+      }
+      
+      console.log('Bundling transactions:', { targets, callData, values });
+      
+      // Execute all calls in a single transaction using batch execution
+      // This approach executes them sequentially within a single transaction context
+      let totalGasEstimate = 0n;
+      const results: any[] = [];
+      
+      // For now, we'll simulate a single transaction by executing them with the same signer session
+      // In production, you'd want to use a proper multicall contract
+      
+      for (let i = 0; i < calls.length; i++) {
+        const call = calls[i];
+        const contract = new ethers.Contract(call.target, call.abi, signer);
+        
+        // Prepare transaction options
+        const txOptions: ethers.Overrides = {};
+        if (call.value && call.value !== "0") {
+          txOptions.value = ethers.parseEther(call.value);
+        }
+        
+        // Auto-add deadline if needed
+        const func = contract.interface.getFunction(call.functionName);
+        const finalArgs = [...(call.args || [])];
+        
+        if (autoDeadline && func && func.inputs.some(input => input.name.toLowerCase().includes('deadline'))) {
+          const deadlineIndex = func.inputs.findIndex(input => input.name.toLowerCase().includes('deadline'));
+          
+          if (deadlineIndex !== -1) {
+            // Ensure the array is long enough
+            while (finalArgs.length <= deadlineIndex) {
+              finalArgs.push(undefined);
+            }
+            // Set deadline if not provided or is empty/zero
+            if (!finalArgs[deadlineIndex] || finalArgs[deadlineIndex] === '0' || finalArgs[deadlineIndex] === undefined) {
+              finalArgs[deadlineIndex] = createDeadline();
+            }
+          }
+        }
+        
+        // Estimate gas for this call
+        try {
+          const gasEstimate = await contract[call.functionName].estimateGas(...finalArgs, txOptions);
+          totalGasEstimate += gasEstimate;
+          txOptions.gasLimit = gasEstimate * 120n / 100n; // 20% buffer
+        } catch (gasError) {
+          console.warn(`Gas estimation failed for ${call.functionName}:`, gasError);
+        }
+        
+        // Execute the call
+        const tx = await contract[call.functionName](...finalArgs, txOptions);
+        results.push(tx);
+        
+        // If this is not the last transaction, wait for confirmation to ensure proper sequencing
+        if (i < calls.length - 1) {
+          console.log(`Waiting for transaction ${i + 1} confirmation...`);
+          await tx.wait(1); // Wait for 1 confirmation before proceeding
+        }
+      }
+      
+      // Return the hash of the last transaction (or you could return all hashes)
+      const lastTx = results[results.length - 1];
+      
+      console.log('All bundled transactions completed successfully');
+      
+      return {
+        success: true,
+        txHash: lastTx.hash,
+        data: results.map(tx => tx.hash), // Return all transaction hashes
+        gasUsed: totalGasEstimate.toString(),
+      };
+      
+    } catch (error: any) {
+      console.error('Bundle transactions failed:', error);
+      
+      let errorMessage = 'Bundle transaction failed';
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        if (error.message.includes('user rejected')) {
+          errorMessage = 'Bundle transaction was rejected by user';
+        } else if (error.message.includes('insufficient funds')) {
+          errorMessage = 'Insufficient funds for bundled transaction gas fees';
+        }
+      }
+      
+      return {
+        success: false,
+        error: errorMessage,
+      };
+    }
+  }, [isAuthenticated, createSigner, provider, autoDeadline, createDeadline]);
+
+  // Enhanced approve and execute using bundling
+  const approveAndExecuteBundle = useCallback(async (
+    tokenAddress: string,
+    spenderAddress: string,
+    amount: string,
+    swapTransaction: ExecuteParams
+  ): Promise<ContractResult> => {
+    const ERC20_ABI = [
+      {
+        "inputs": [
+          { "internalType": "address", "name": "spender", "type": "address" },
+          { "internalType": "uint256", "name": "amount", "type": "uint256" }
+        ],
+        "name": "approve",
+        "outputs": [{ "internalType": "bool", "name": "", "type": "bool" }],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      }
+    ];
+
+    const bundledCalls: BundledCall[] = [
+      {
+        target: tokenAddress,
+        abi: ERC20_ABI,
+        functionName: 'approve',
+        args: [spenderAddress, amount],
+      },
+      {
+        target: contractAddress,
+        abi: abi,
+        functionName: swapTransaction.functionName,
+        args: swapTransaction.args || [],
+        value: swapTransaction.value,
+      }
+    ];
+
+    return bundleTransactions(bundledCalls);
+  }, [contractAddress, abi, bundleTransactions]);
+  
+  return {
+    // Contract info
+    contractAddress,
+    functions,
+    
+    // State
+    isLoading,
+    lastResult,
+    
+    // Connection info
+    isConnected: isAuthenticated,
+    connectedAddress: selectedAccount?.address,
+    
+    // Core functions
+    executeFunction,
+    readFunction,
+    writeFunction,
+    
+    // Utility functions
+    getFunctionByName,
+    isReadFunction,
+    isWriteFunction,
+    estimateGas,
+    
+    // Token-specific helpers
+    approveToken,
+    checkAllowance,
+    getBalance,
+    getTokenInfo,
+    
+    // Advanced utilities
+    parseAmount,
+    formatAmount,
+    createDeadline,
+    batchExecute,
+    sequentialExecute,
+    approveAndExecute,
+    
+    // Bundling utilities
+    bundleTransactions,
+    approveAndExecuteBundle,
+  };
+};
