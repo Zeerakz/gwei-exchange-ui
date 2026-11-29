@@ -136,3 +136,6 @@ A fake context test of `sendTransaction` and `runPlan` passed 8 cases. No live b
 - The pair title is a label. We keep the pair select as deprecated code with no callers (11-trade.md rule 33).
 - Open orders on Trade match the base and the quote token of the pair (`matchesPair` in `sections/limit/model.ts`). Two pairs with the same base do not mix their orders.
 - Login: the saved account tile and rows sit on the content edge, and the blocks have a 16 px gap (19-login.md).
+- Status bar: the footer ticker repeats its token list until the bar is full, and each token shows its 16 px logo (10-markets.md). The preset chip reads "Slippage 0.5%" and not the preset name (21-global.md).
+- Presets: the "Preset name" field is gone from the dialog and from Settings. "Set active" sits next to the slippage field. The tabs read Preset 1, Preset 2 and Preset 3 (21-global.md).
+- Status bar links: the four v1 footer icons always show. X and Discord link to the Gwei accounts. Telegram and Docs are not links until they get a URL. 21-global.md, "Change the status bar links", tells how to set each one. `.env.example` lists the four variables.

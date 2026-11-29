@@ -3,10 +3,10 @@
 /**
  * Trading presets editor (G-Presets, N-Global-Presets-Open, and the "Trading presets" section of Settings).
  *
- * Three presets (Balanced, Fast, Careful): name, slippage, bribe, priority, "Auto fee" and the two fee rows. While
- * `FEE_FIELDS_WIRED` is false only the name and slippage show. There is no Save button: every valid change saves at once through
- * the `settings` service. The tab shows "Preset 1", "Preset 2", "Preset 3"; the name is the editable one. "Set active" makes the
- * open preset the active one.
+ * Three presets, shown as "Preset 1", "Preset 2" and "Preset 3": slippage, bribe, priority, "Auto fee" and the two fee rows. While
+ * `FEE_FIELDS_WIRED` is false only slippage shows. There is no Save button: every valid change saves at once through the
+ * `settings` service. The stored `name` field stays, but no screen shows or edits it. "Set active", next to the slippage field,
+ * makes the open preset the active one.
  *
  * `layout` only changes the priority group: one row of 10 on desktop and in the dialog, two rows of 5 on mobile (44px targets).
  * The caller draws the heading in Settings or in the dialog (`PresetsOverlay`).
@@ -23,7 +23,6 @@ import { DraftField, FieldLabel, Toggle, useFieldId } from "./fields"
 
 const TABS: readonly PresetIndex[] = [0, 1, 2]
 const PRIORITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
-const NAME_MAX = 24
 
 /**
  * No order reads bribe, priority, "Auto fee" or the fee rows yet (the ticket reads only slippage), so the editor hides them. The
@@ -59,7 +58,6 @@ export function PresetsEditor({ layout, initialTab }: { layout: "desktop" | "mob
   const setFees = usePresetFees((s) => s.set)
   const hydrate = usePresetFees((s) => s.hydrate)
   const [tab, setTab] = useState<PresetIndex | null>(initialTab ?? null)
-  const nameId = useFieldId("preset-name")
   const slipId = useFieldId("preset-slippage")
   const bribeId = useFieldId("preset-bribe")
   const prioId = useFieldId("preset-priority")
@@ -130,40 +128,6 @@ export function PresetsEditor({ layout, initialTab }: { layout: "desktop" | "mob
 
       <div className="flex items-end gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <FieldLabel htmlFor={nameId}>Preset name</FieldLabel>
-          <DraftField
-            key={`name-${index}`}
-            id={nameId}
-            inputMode="text"
-            value={cur.name}
-            maxLength={NAME_MAX}
-            errorText="Use 1 to 24 characters."
-            onCommit={(text) => {
-              const name = text.trim()
-              if (name.length < 1 || name.length > NAME_MAX) return false
-              if (name !== cur.name) save({ name })
-              return true
-            }}
-          />
-        </div>
-        {isActive ? (
-          <span className="box-border flex h-12 flex-none items-center gap-2 rounded-fu-pill bg-fu-chip pl-3 pr-4 text-fu-14 font-semibold text-fu-text">
-            <IconCheck size={18} strokeWidth={1.75} />
-            Active
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setActive.mutate(index)}
-            className="h-12 flex-none cursor-pointer rounded-fu-pill border-0 bg-fu-chip px-5 text-fu-14 font-semibold text-fu-text hover:bg-fu-hover"
-          >
-            Set active
-          </button>
-        )}
-      </div>
-
-      <div className="flex gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <FieldLabel htmlFor={slipId}>Slippage</FieldLabel>
           <DraftField
             key={`slip-${index}`}
@@ -197,6 +161,20 @@ export function PresetsEditor({ layout, initialTab }: { layout: "desktop" | "mob
               }}
             />
           </div>
+        )}
+        {isActive ? (
+          <span className="box-border flex h-12 flex-none items-center gap-2 rounded-fu-pill bg-fu-chip pl-3 pr-4 text-fu-14 font-semibold text-fu-text">
+            <IconCheck size={18} strokeWidth={1.75} />
+            Active
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActive.mutate(index)}
+            className="h-12 flex-none cursor-pointer rounded-fu-pill border-0 bg-fu-chip px-5 text-fu-14 font-semibold text-fu-text hover:bg-fu-hover"
+          >
+            Set active
+          </button>
         )}
       </div>
 

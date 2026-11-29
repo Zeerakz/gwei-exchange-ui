@@ -23,7 +23,7 @@ The legacy `/v1` layout calls `notFound()` in production. It uses `V1Chrome` in 
 |---|---|---|
 | `FusionShell` | `src/fusion/shell/FusionShell.tsx` | Builds the shell. Mounts the toasts, the overlays, `SystemEffects`, `ServiceWorkerRegistrar`, `LimitEventToasts`, `AlertEventToasts` and `Splash`. |
 | `Splash` | `src/fusion/shell/Splash.tsx` | Shows the two blobs and the "gwei" wordmark until the session check answers. |
-| `StatusBar` | `src/fusion/shell/StatusBar.tsx` | Shows the connection, the preset chip, `StatusTicker` and the links. Each link icon shows only when its variable `NEXT_PUBLIC_LINK_X`, `_TELEGRAM`, `_DISCORD` or `_DOCS` is set. |
+| `StatusBar` | `src/fusion/shell/StatusBar.tsx` | Shows the connection, the preset chip, `StatusTicker` and the links. The preset chip reads "Slippage" and the slippage of the active preset, for example "Slippage 0.5%". The link icons are the v1 footer icons from `react-icons`. The four icons always show. An icon with no URL is not a link. See "Change the status bar links". |
 | `MobileTabBar` | `src/fusion/shell/MobileTabBar.tsx` | Shows the 4 mobile navigation items in a pill near the bottom of the screen below 1024 px. |
 | `ConnectionSignal` | `src/fusion/shell/ConnectionSignal.tsx` | Sets `data-connection` on `<html>` while the connection is not live and holds the grey rule for the class `LIVE_GREY` (`fu-live-grey`). |
 | `ConnectionPill` | `src/fusion/shell/ConnectionPill.tsx` | Shows "Reconnecting" or "Offline. Prices paused." in a 44 px pill with a solid `--panel` fill above the tab bar on mobile. |
@@ -37,7 +37,7 @@ The legacy `/v1` layout calls `notFound()` in production. It uses `V1Chrome` in 
 | `SlippageOverlay` | `src/fusion/sections/global/overlays.tsx` | Shows the slippage sheet on mobile and a 360 px dialog on desktop. |
 | `InstallOverlay` | `src/fusion/sections/global/overlays.tsx` | Shows the install dialog, the install sheet or the iOS steps sheet. |
 | `UpdateOverlay` | `src/fusion/sections/global/overlays.tsx` | Shows the "Update available" card. |
-| `PresetsEditor` | `src/fusion/sections/global/presets.tsx` | Shows the preset tabs and fields. The dialog and Settings both use it. While `FEE_FIELDS_WIRED` in `presets.tsx` is `false`, it shows only the name, "Set active" and the slippage. The Bribe field, the Priority group, the Auto fee block and the manual fee note stay hidden. |
+| `PresetsEditor` | `src/fusion/sections/global/presets.tsx` | Shows the preset tabs and fields. The dialog and Settings both use it. While `FEE_FIELDS_WIRED` in `presets.tsx` is `false`, it shows only the slippage field and "Set active" on one row. The editor has no name field: the tabs read Preset 1, Preset 2 and Preset 3. The Bribe field, the Priority group, the Auto fee block and the manual fee note stay hidden. |
 | `SlippageEditor` | `src/fusion/sections/global/slippage.tsx` | Shows the slippage and max price impact fields. The ticket popover and the sheet both use it. |
 | `DialogFrame`, `SheetFrame` | `src/fusion/sections/global/frame.tsx` | Hold the Radix dialog and the vaul sheet with the board values. |
 | `DraftField`, `Toggle` | `src/fusion/sections/global/fields.tsx` | The field has a `--chip` fill and a default height of 48 px. The mobile "Max price impact" field is 56 px high. The switch is 52 px wide and uses `--chip` when off. |
@@ -124,10 +124,37 @@ The push handler shows the notification. It reads the alert from the payload fie
 
 ## Backend integration
 
-1. Set `NEXT_PUBLIC_LINK_X`, `NEXT_PUBLIC_LINK_TELEGRAM`, `NEXT_PUBLIC_LINK_DISCORD` and `NEXT_PUBLIC_LINK_DOCS` to the real Gwei links. Set `NEXT_PUBLIC_LINK_TERMS` and `NEXT_PUBLIC_LINK_PRIVACY` when the legal pages exist.
+1. Set the Telegram and Docs links (see "Change the status bar links"). Set `NEXT_PUBLIC_LINK_TERMS` and `NEXT_PUBLIC_LINK_PRIVACY` when the legal pages exist.
 2. Send the alert push payload as `{ title, body, url, alert, price }`. The worker posts `alert` and `price` to the page. The live alerts adapter already registers `/sw.js`.
 3. Add the fee fields to the presets contract and make the order flow read them. Then set `FEE_FIELDS_WIRED` to `true` in `presets.tsx`. See the open items.
 4. Add a `reconnecting` event to `wsManager`, so the status bar shows the real retry count. Today the adapter counts the disconnect events.
+
+### Change the status bar links
+
+The status bar shows four icons on the right: X, Telegram, Discord and Docs. Each icon reads its URL from `SOCIAL_LINKS` in `src/fusion/shell/links.ts`.
+
+| Icon | Variable | Default |
+|---|---|---|
+| X | `NEXT_PUBLIC_LINK_X` | `https://x.com/GweiExchange` |
+| Telegram | `NEXT_PUBLIC_LINK_TELEGRAM` | None |
+| Discord | `NEXT_PUBLIC_LINK_DISCORD` | `https://discord.gg/gwei-exchange` |
+| Docs | `NEXT_PUBLIC_LINK_DOCS` | None |
+
+An icon with a URL opens it in a new tab. An icon with no URL shows, but it is not a link, and screen readers skip it.
+
+To change a link for one deployment:
+
+1. Set the variable to the full URL, for example `NEXT_PUBLIC_LINK_TELEGRAM=https://t.me/<group>`. Use `.env.local` for local work. Use the project settings of the host for a deployment.
+2. Build the app again. Next.js puts `NEXT_PUBLIC_` values into the build, so a restart without a build does not change them.
+3. Open a desktop page at 1024 px or wider. Move the pointer over the icon and check the URL.
+
+To change the link for every deployment:
+
+1. Open `src/fusion/shell/links.ts`.
+2. Change the default after `||` for that link, for example `telegram: process.env.NEXT_PUBLIC_LINK_TELEGRAM || "https://t.me/<group>"`.
+3. Change the default in the table above.
+
+A variable always wins over the default. To remove a link, set its default to `""` and leave the variable empty.
 
 ## Rules
 
@@ -143,6 +170,7 @@ The push handler shows the notification. It reads the alert from the payload fie
 - Log out and the network change have no confirm step. A network change reloads the page.
 - The log-out toast comes from `useLogout` in `src/fusion/shell/account.ts`. It has a close icon and no countdown bar on desktop (N-Global-LogoutLanding). The `Toaster` in the shell draws every toast placement (`top-right`, `top-centre`, `bottom-centre`). See "Toast API" in the design system doc.
 - The presets dialog has no Save button. `PresetsEditor` saves each valid change at once.
+- Presets have no names on the screen. The contract keeps the `name` field, but no screen shows it or edits it. The preset chip shows the slippage, because a name such as "Balanced" looked like a balance.
 - Slippage applies to one order. The editor reports the change to the caller and stores nothing.
 - Slippage above 5% shows "High slippage" on the overlay surface. The title uses the primary text colour. The detail uses the secondary text colour.
 - Inactive preset tabs and slippage chips use the `--hover` fill when the pointer is over them.
@@ -172,7 +200,7 @@ The shell uses these tokens from `src/fusion/styles/fusion.css`.
 
 - The settings service drops `recommendedFee` and `maxFee` from an update, so the manual fee fields cannot reach the service. No code reads the typed fees yet. The presets editor hides Bribe, Priority, Auto fee, the fee rows and the note "Manual fees are kept on this device. Trades do not use them yet." while `FEE_FIELDS_WIRED` is `false`. The fee rows would show the dash until the gas estimate gives a value.
 - The scenario `{"wallet":"loading"}` also holds the session in a wait state, so the shell holds the wallet list itself with the `system` part `hold-wallets`. A wallet mock scenario that delays only the list would replace it.
-- The status bar always shows the preset chip and hides each link icon until its variable is set. Live mode never points at a generic site. The boards disagree on the icons (two, three or four) and only N-Global-Presets-Open shows the chip. The owner has to pick one status bar and give the real addresses.
+- The status bar always shows the preset chip. X and Discord have Gwei defaults. Telegram and Docs stay hidden until the owner gives the real addresses. Live mode never points at a generic site.
 - The desktop network chip reads "Monad Testnet" on Testnet. The board lists the label as unconfirmed, so the owner has to confirm it. The mobile Testnet chip uses the grey Testnet dot, as desktop does. This departs from N-Global-Testnet-Mobile on purpose.
 - The text of the app looks a little lighter than the boards, because `fusion.css` sets `-webkit-font-smoothing: antialiased` and the boards use the browser default. The foundation owns this choice.
 - The splash shows for at least 0.25 s and at most 1.2 s. The boards give no time.

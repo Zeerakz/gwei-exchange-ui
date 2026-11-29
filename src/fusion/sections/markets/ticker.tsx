@@ -2,12 +2,12 @@
 
 /**
  * Footer ticker with the hover card (cross-unit export `StatusTicker`, mounted by the status bar from 1024px).
- * The ticker shows the top tokens by 24h volume. The pointer over a token, or keyboard focus on it, opens a card above the ticker with
+ * The ticker shows the top tokens by 24h volume, each with its 16px logo, and repeats the list until the bar is full. The pointer over a token, or keyboard focus on it, opens a card above the ticker with
  * the price, the 24h change, the numbers of the token and "Trade <SYM>". Board: N-Markets-TickerCard.
  * Prices turn grey while the connection is not live (`live` false). Grey is not red or green.
  */
 import Link from "next/link"
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 
 import { useConnection, useTicker, type MarketToken } from "@/fusion/data"
 import { cn } from "@/fusion/lib/cn"
@@ -104,6 +104,26 @@ export function StatusTicker({ live }: { live?: boolean } = {}) {
   }, [cancel])
   useEffect(() => cancel, [cancel])
 
+  // One copy of the row repeats the token list until it is at least as wide as the bar, so a short list still fills the bar on
+  // every frame. Each repeat has the same width, so the width of one list is the copy width divided by `reps`.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [reps, setReps] = useState(1)
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const row = rowRef.current
+    if (!box || !row) return
+    const measure = () =>
+      setReps((r) => {
+        const one = row.offsetWidth / r
+        return one > 0 ? Math.max(1, Math.ceil(box.clientWidth / one)) : r
+      })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [tokens])
+
   // While the first attempt runs the row shows skeleton pills (board N-Markets-Loading). Once an attempt has failed (the query is
   // retrying), a failed read or an empty list, the row shows nothing, so it never pulses next to a finished error panel.
   if (tickerQuery.isPending) {
@@ -120,18 +140,20 @@ export function StatusTicker({ live }: { live?: boolean } = {}) {
     )
   }
   if (!tokens || tokens.length === 0) return null
-  // The row renders twice and the track moves left by one copy, so the loop has no seam. The second copy is hidden from
-  // screen readers and the tab order. A card is keyed by copy and address, so only the hovered copy opens it.
+  // The row renders twice and the track moves left by one copy, so the loop has no seam. Only the first list of the first copy
+  // is in the tab order and read by screen readers. A card is keyed by copy, repeat and address, so only the hovered token opens it.
   const items = (copy: 0 | 1) =>
-    tokens.map((t) => {
-      const key = `${copy}:${t.address}`
+    Array.from({ length: reps }, (_, rep) => rep).flatMap((rep) => tokens.map((t) => {
+      const key = `${copy}:${rep}:${t.address}`
+      const extra = copy === 1 || rep > 0
       const open = openAddress === key
       return (
         <Popover key={key} open={open} onOpenChange={(next) => (next ? show(key) : setOpenAddress(null))} modal={false}>
           <PopoverAnchor asChild>
             <Link
               href={tradeHref(t)}
-              tabIndex={copy === 1 ? -1 : undefined}
+              tabIndex={extra ? -1 : undefined}
+              aria-hidden={extra || undefined}
               onMouseEnter={() => show(key)}
               onMouseLeave={hide}
               onFocus={() => show(key)}
@@ -142,6 +164,7 @@ export function StatusTicker({ live }: { live?: boolean } = {}) {
                 open && "bg-fu-hover shadow-[0_0_0_4px_var(--hover)]"
               )}
             >
+              <TokenIcon src={t.logoUrl} symbol={t.symbol} size={16} />
               <span className="font-semibold text-fu-text">{t.symbol}</span>
               <PriceText value={t.price} keepZeros className={isLive ? undefined : "text-fu-text-2"} />
               <ChangeText value={t.change24h} className={isLive ? undefined : "text-fu-text-2"} />
@@ -168,16 +191,16 @@ export function StatusTicker({ live }: { live?: boolean } = {}) {
           </PopoverContent>
         </Popover>
       )
-    })
+    }))
   // The track stops while a card is open, so the card stays on its token, and while prices are paused.
   return (
-    <div className="fu-marquee-mask flex h-8 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap" aria-label="Top tokens by volume">
+    <div ref={boxRef} className="fu-marquee-mask flex h-8 min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap" aria-label="Top tokens by volume">
       <div
         className="fu-marquee flex w-max flex-none items-center"
         data-paused={openAddress !== null || !isLive}
-        style={{ "--fu-marquee-duration": `${tokens.length * SECONDS_PER_TOKEN}s` } as CSSProperties}
+        style={{ "--fu-marquee-duration": `${tokens.length * reps * SECONDS_PER_TOKEN}s` } as CSSProperties}
       >
-        <div className="flex flex-none items-center gap-x-6 pr-6">{items(0)}</div>
+        <div ref={rowRef} className="flex flex-none items-center gap-x-6 pr-6">{items(0)}</div>
         <div className="flex flex-none items-center gap-x-6 pr-6" aria-hidden="true">
           {items(1)}
         </div>

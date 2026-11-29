@@ -77,7 +77,7 @@ and list it at the end of your section file under "New terms".
 - **saved account**: an account that the device remembers. **return layout**: the login view for a device with
   saved accounts ("Welcome back"). **setup**: the steps that create a new account and its wallet.
 - **linked account**: a sign-in method (Google, Apple or Email) on the account.
-- **preset**: a saved set of slippage, priority, bribe and fee values in Trading presets. **bribe** and
+- **preset**: a saved set of slippage, priority, bribe and fee values in Trading presets. The screens call them Preset 1, Preset 2 and Preset 3. **bribe** and
   **priority**: preset values that make a trade land sooner.
 - **gate**: a centred block on a logged-out page with a title, one line and "Log in or sign up".
 - **update card**: the card that shows "Update available".

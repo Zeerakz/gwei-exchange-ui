@@ -1,21 +1,16 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { useConnection, usePresets, useReconnect } from "../data"
 import type { ConnectionState } from "../data/contracts"
 import { cn } from "../lib/cn"
 import { overlays } from "../state/overlays"
+import { bpsToPercentText } from "../sections/global/presets"
 import { StatusTicker } from "../sections/markets/ticker"
-import { IconDiscord, IconSliders, IconTelegram, IconX } from "../ui"
+import { FaBook } from "react-icons/fa"
+import { FaDiscord, FaTelegram, FaXTwitter } from "react-icons/fa6"
+import { IconSliders } from "../ui"
 import { SOCIAL_LINKS } from "./links"
-
-function DocsIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z" />
-      <path d="M14 3.5V8h4M9 12.5h6M9 16h6" />
-    </svg>
-  )
-}
 
 /** "Live", "Reconnecting" or "Offline. Prices paused." with the "Reconnect" button. Prices go grey when it is not live. */
 export function ConnectionStatus({ state }: { state: ConnectionState | undefined }) {
@@ -52,27 +47,47 @@ export function ConnectionStatus({ state }: { state: ConnectionState | undefined
   )
 }
 
+/** The active preset's slippage, for example "Slippage 0.5%". Presets have no names on screen. A click opens the presets. */
 function PresetChip() {
   const presets = usePresets().data
-  const active = presets ? presets.presets[presets.activeIndex] : null
+  if (!presets) return null
+  const active = presets.presets[presets.activeIndex]
   if (!active) return null
+  const slippage = `${bpsToPercentText(active.slippageBps)}%`
   return (
     <button
       type="button"
       onClick={() => overlays.open("presets", {})}
       aria-haspopup="dialog"
-      aria-label={`Trading preset: ${active.name}. Open presets`}
+      aria-label={`Preset ${presets.activeIndex + 1}, slippage ${slippage}. Open trading presets`}
       className="flex h-6 flex-none items-center gap-1.5 whitespace-nowrap rounded-fu-pill bg-transparent pl-2 pr-2.5 text-fu-12 font-semibold text-fu-text hover:bg-fu-hover"
     >
       <span className="flex text-fu-text-2">
         <IconSliders size={14} />
       </span>
-      {active.name}
+      Slippage {slippage}
     </button>
   )
 }
 
-const LINK_CLASS = "flex h-6 w-6 items-center justify-center rounded-fu-pill text-fu-text-2 hover:bg-fu-hover hover:text-fu-text"
+/** The link icons are the ones of the v1 footer (react-icons), at 16px. */
+const LINK_CLASS = "flex h-7 w-7 items-center justify-center rounded-fu-pill text-fu-text-2 hover:bg-fu-hover hover:text-fu-text"
+
+/** One link icon. With no URL the icon still shows, but it is not a link and does nothing (see links.ts). */
+function SocialLink({ href, label, icon }: { href: string; label: string; icon: ReactNode }) {
+  if (!href) {
+    return (
+      <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center text-fu-text-2">
+        {icon}
+      </span>
+    )
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className={LINK_CLASS}>
+      {icon}
+    </a>
+  )
+}
 
 /**
  * Desktop status bar: 32px. Connection, the trading preset chip, the ticker and the links. Hidden below 1024px
@@ -89,26 +104,10 @@ export function StatusBar({ className }: { className?: string }) {
         <StatusTicker live={live} />
       </div>
       <div className="flex flex-none items-center gap-1">
-        {SOCIAL_LINKS.x && (
-          <a href={SOCIAL_LINKS.x} target="_blank" rel="noopener noreferrer" aria-label="Gwei on X" className={LINK_CLASS}>
-            <IconX size={14} />
-          </a>
-        )}
-        {SOCIAL_LINKS.telegram && (
-          <a href={SOCIAL_LINKS.telegram} target="_blank" rel="noopener noreferrer" aria-label="Gwei on Telegram" className={LINK_CLASS}>
-            <IconTelegram size={14} />
-          </a>
-        )}
-        {SOCIAL_LINKS.discord && (
-          <a href={SOCIAL_LINKS.discord} target="_blank" rel="noopener noreferrer" aria-label="Gwei on Discord" className={LINK_CLASS}>
-            <IconDiscord size={14} />
-          </a>
-        )}
-        {SOCIAL_LINKS.docs && (
-          <a href={SOCIAL_LINKS.docs} target="_blank" rel="noopener noreferrer" aria-label="Gwei docs" className={LINK_CLASS}>
-            <DocsIcon />
-          </a>
-        )}
+        <SocialLink href={SOCIAL_LINKS.x} label="Gwei on X" icon={<FaXTwitter size={16} />} />
+        <SocialLink href={SOCIAL_LINKS.telegram} label="Gwei on Telegram" icon={<FaTelegram size={16} />} />
+        <SocialLink href={SOCIAL_LINKS.discord} label="Gwei on Discord" icon={<FaDiscord size={16} />} />
+        <SocialLink href={SOCIAL_LINKS.docs} label="Gwei docs" icon={<FaBook size={16} />} />
       </div>
     </footer>
   )

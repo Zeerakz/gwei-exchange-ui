@@ -36,11 +36,10 @@ These seven questions come from `design-v2/build/OWNER-QUESTIONS.md`. The rows i
 | Item | Type | Doc |
 |---|---|---|
 | The top bar centre column is not on the page centre between 1024 and 1429 px. The boards define 1440 px only. The icon button below 1280 px needs the owner to confirm it. | Owner | 01-architecture.md |
-| The status bar hides each link until its variable is set. Docs has no link until `NEXT_PUBLIC_LINK_DOCS` is set. | Frontend | 01-architecture.md |
+| Telegram and Docs have no URL yet. Their status bar icons are not links until the owner gives the addresses (21-global.md, "Change the status bar links"). | Owner | 01-architecture.md |
 | The `/spot` and `/swap` redirects leave the old query values in the URL. The Trade section must ignore them. | Frontend | 01-architecture.md |
 | Four errors have no board. They cover wallet creation, a wallet switch, log out and a network switch. Wallet and network errors can use "Nothing changed. Try again." Log out can use "Try again." | Owner | 01-architecture.md |
 | `src/config/site.ts` still holds the Turnkey template repo URL in `links.github`, because `SiteConfig` in `src/types/index.d.ts` requires the field. Nothing reads it. Make the field optional and delete the URL. | Frontend | 01-architecture.md |
-| `.env.example` lists `NEXT_PUBLIC_LINK_TERMS` and `NEXT_PUBLIC_LINK_PRIVACY`. Add the social link variables `NEXT_PUBLIC_LINK_X`, `NEXT_PUBLIC_LINK_TELEGRAM`, `NEXT_PUBLIC_LINK_DISCORD` and `NEXT_PUBLIC_LINK_DOCS`. | Frontend | 01-architecture.md |
 | The Next.js indicator and the React Query button cover the lower corners in screenshots. Hide them with a flag for development only. | Frontend | 01-architecture.md, 06-run-and-test.md |
 | The `/v1` layout calls `notFound()` in production. Development still mounts the v1 shell. Delete the legacy folders and packages when the owner approves. | Owner | 01-architecture.md |
 | The status bar always shows the preset chip and hides each link icon until its variable is set. The boards disagree on the icons (two, three or four). The owner must pick one status bar and give the real addresses. | Owner | 21-global.md |

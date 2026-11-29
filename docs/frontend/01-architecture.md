@@ -127,7 +127,7 @@ The shell mounts one `Toaster`. Call `toast.success`, `toast.progress` or `toast
 
 ### Footer ticker
 
-The ticker shows up to 15 eligible tokens by 24h volume. Each token needs a logo and a price. The ticker excludes names and symbols that contain `test`. It also checks each symbol against `TICKER_DENYLIST`. Both checks ignore case.
+The ticker shows up to 15 eligible tokens by 24h volume. Each token needs a logo and a price. The row repeats the list until it fills the bar. The ticker excludes names and symbols that contain `test`. It also checks each symbol against `TICKER_DENYLIST`. Both checks ignore case.
 
 ## Overlays
 
@@ -223,7 +223,7 @@ Hold a mobile token row for 450 ms with a finger or the main mouse button. A mov
 `tradePath(base, { quote, view, from })` builds a Trade link. Use it for every link to a pair.
 
 ## Backend integration
-1. Set `NEXT_PUBLIC_LINK_X`, `NEXT_PUBLIC_LINK_TELEGRAM`, `NEXT_PUBLIC_LINK_DISCORD` and `NEXT_PUBLIC_LINK_DOCS` to the real Gwei links. The status bar hides a link until you do. Set `NEXT_PUBLIC_LINK_TERMS` and `NEXT_PUBLIC_LINK_PRIVACY` when the legal pages exist.
+1. Set the Telegram and Docs links. See "Change the status bar links" in 21-global.md. Set `NEXT_PUBLIC_LINK_TERMS` and `NEXT_PUBLIC_LINK_PRIVACY` when the legal pages exist.
 2. Register `/auth/return` as the OAuth redirect URI in Google Cloud and in the Apple Developer console. The Turnkey config still points at the site root.
 3. Add the Turnkey frames to any proxy that rewrites the CSP. `next.config.js` allows `https://export.turnkey.com` and `https://import.turnkey.com` in `frame-src`.
 4. Check the redirects with `curl -I`. `/lend-market/[address]` needs one rule for each reserve. The config reads the reserves from `src/config/lending.ts`.
@@ -239,7 +239,7 @@ Hold a mobile token row for 450 ms with a finger or the main mouse button. A mov
 
 ## Open items
 - The centre column of the top bar is not on the page centre between 1024px and 1429px. The boards define 1440px only. The owner must confirm the icon button below 1280px.
-- The status bar hides each link until its variable is set. Docs has no link until `NEXT_PUBLIC_LINK_DOCS` is set.
+- Telegram and Docs have no URL yet. Their icons show in the status bar, but they are not links.
 - The `/spot` and `/swap` redirects leave the old query values in the URL.
 - The errors for wallet creation, wallet switch, log out and network switch have no board. The shell uses "Nothing changed. Try again." as the line for three of them.
 - The development tools (the Next.js indicator and the React Query button) cover the corners in screenshots.
