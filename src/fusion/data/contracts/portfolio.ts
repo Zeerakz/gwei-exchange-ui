@@ -52,6 +52,12 @@ export const historyPointSchema = z.object({
   /** ms. */
   time: z.number(),
   usd: decimalSchema,
+  /**
+   * Net deposits up to this time: everything sent into the wallet minus everything sent out, in USD at the time of each
+   * transfer. Optional. The P/L view subtracts its change from the value change, so a deposit is not shown as profit.
+   * Without it, P/L equals the value change.
+   */
+  flowUsd: decimalSchema.optional(),
 })
 export type HistoryPoint = z.infer<typeof historyPointSchema>
 
@@ -84,6 +90,24 @@ export const fillRowSchema = z.object({
   txHash: hexSchema.nullable(),
 })
 export type FillRow = z.infer<typeof fillRowSchema>
+
+/**
+ * One row of "Deposits & withdrawals": money that came into the wallet (`in`) or went out of it (`out`).
+ * A swap is not a row: it has a transfer in and a transfer out in the same transaction, and it shows in Order history.
+ */
+export const transferRowSchema = z.object({
+  id: z.string(),
+  /** ms. */
+  time: z.number(),
+  direction: z.enum(["in", "out"]),
+  symbol: z.string(),
+  /** Always positive. The table writes the sign from `direction`. */
+  amount: decimalSchema,
+  /** USD at the price when the transfer happened. `null` when no price is known. */
+  usd: decimalSchema.nullable(),
+  txHash: hexSchema.nullable(),
+})
+export type TransferRow = z.infer<typeof transferRowSchema>
 
 export interface HistoryPageOptions {
   offset?: number
@@ -130,7 +154,8 @@ export interface PortfolioService {
    * Net worth history for the chart. 1d: 7 points, 1w: 43, all: 72 (4 hour step).
    * Live source: none. Returns `[]` and the card shows "Portfolio history is not available yet."
    * Endpoint needed: `GET /api/portfolio/{address}/history?range=1d|1w|all`
-   *   response `{ success: true, data: [{ t: number (seconds), usd: string }] }`, from a snapshot job.
+   *   response `{ success: true, data: [{ t: number (seconds), usd: string, flowUsd?: string }] }`, from a snapshot job.
+   *   `flowUsd` (net deposits so far) makes the P/L view correct. See `plPoints` in sections/portfolio/util.ts.
    */
   getNetWorthHistory(address: Address, range: HistoryRange): Promise<HistoryPoint[]>
 
@@ -147,6 +172,17 @@ export interface PortfolioService {
 
   /** Fills: market fills and limit fills. Replaces `portfolio.fillHistory`, `portfolio.listFills`. Source: as `listOrderHistory`, route `/fills`. */
   listFills(address: Address, opts?: HistoryPageOptions): Promise<FillRow[]>
+
+  /**
+   * Deposits and withdrawals of the wallet, newest first.
+   * Live source: none. The public RPC reads 100 blocks per request and cannot list native MON transfers, so the rows need
+   * an indexer or an explorer API on the backend.
+   * Endpoint needed: `GET /api/portfolio/{address}/transfers?offset=&limit=` returns `{ success: true, data: TransferRow[] }`.
+   * Rules: a deposit is a transfer in with no transfer out in the same transaction, a withdrawal is the reverse, and a swap
+   * (in and out in one transaction) is left out. `usd` uses the price at the time of the transfer.
+   * The same data gives `flowUsd` for `getNetWorthHistory`.
+   */
+  listTransfers(address: Address, opts?: HistoryPageOptions): Promise<TransferRow[]>
 
   /**
    * Fee and the Max amount for Withdraw. With `token` (an ERC-20) `max` is the full token balance and `fee` is still in MON.

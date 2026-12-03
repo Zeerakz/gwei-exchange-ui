@@ -7,6 +7,7 @@ import { cn } from "@/fusion/lib/cn"
 import { formatFixed } from "@/fusion/lib/format"
 import { HealthFactor, IconCheck, IconChevronDown, IconWallet, Popover, PopoverContent, PopoverTrigger, Segmented, Skeleton, Tabs, ErrorState, Button } from "@/fusion/ui"
 
+import { AccountPanelDesktop } from "../trade/AccountTables"
 import { useDetail, type ChartTab } from "./controller"
 import { MarketDetails, ModelChart } from "./ModelChart"
 import {
@@ -323,6 +324,8 @@ export function DesktopDetail() {
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <MarketHeader />
         <ChartCard />
+        {/* The Trade account panel, open on Lending. Its Withdraw and Repay link to `/lend/{market}?action=`, which moves the form. */}
+        <AccountPanelDesktop defaultTab="lending" />
       </div>
       <aside className="flex min-h-0 w-[360px] flex-none flex-col gap-2">
         <PositionCard />

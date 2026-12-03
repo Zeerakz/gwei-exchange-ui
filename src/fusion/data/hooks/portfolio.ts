@@ -7,6 +7,7 @@
  *   useNetWorthChange(range)         change since the start of the range: amount, percent, direction. `null` with fewer than 2 points.
  *   usePortfolioBreakdown()          the Breakdown card: top 3 and "Other +n" above 4 tokens. Test tokens are left out.
  *   useOrderHistory(), useFills()    market rows from the portfolio service, plus limit rows in live mode when the limit service is on
+ *   useTransfers()                   deposits and withdrawals of the active wallet, newest first
  *   useWithdrawQuote(to, amount, token?)   fee and Max for the Withdraw form (token: an ERC-20, MON when missing)
  *   useRecipientIsContract(address)   `true` when the Withdraw recipient holds contract code. No data when the read fails.
  *   useWithdraw(options)             run the Withdraw plan (after the review step)
@@ -20,7 +21,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 
-import type { BalanceList, BalanceRow, FillRow, HistoryPoint, OrderHistoryRow, WithdrawParams } from "../contracts"
+import type { BalanceList, BalanceRow, FillRow, HistoryPoint, OrderHistoryRow, TransferRow, WithdrawParams } from "../contracts"
 import { mulDec, percentOf, sumDec } from "../decimal-math"
 import { keys } from "../keys"
 import { getMode, isEnabled } from "../registry"
@@ -208,6 +209,18 @@ export function useFills() {
       const mapped: FillRow[] = fills.map((f) => ({ id: f.id, time: f.time, pairLabel: f.pairLabel, side: f.side, size: f.size, price: f.price, total: f.total, fee: f.fee, txHash: f.txHash }))
       return [...mapped, ...rows].sort((a, b) => b.time - a.time)
     },
+    enabled: !!address,
+    staleTime: 15_000,
+  })
+}
+
+/** Deposits and withdrawals of the active wallet, newest first. */
+export function useTransfers() {
+  const svc = useService("portfolio")
+  const address = useActiveAddress()
+  return useQuery({
+    queryKey: keys.portfolio.transfers(address),
+    queryFn: async (): Promise<TransferRow[]> => [...(await svc.listTransfers(address!))].sort((a, b) => b.time - a.time),
     enabled: !!address,
     staleTime: 15_000,
   })

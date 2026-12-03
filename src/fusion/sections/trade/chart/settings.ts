@@ -50,7 +50,7 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   timezone: "UTC",
   title: true,
   ohlc: true,
-  barChange: false,
+  barChange: true,
   volume: false,
   lastPriceLabel: true,
   highLowLabels: false,
@@ -96,6 +96,11 @@ export function overridesFor(s: ChartSettings): Record<string, string | number |
     "mainSeriesProperties.priceLineColor": s.lineColor,
     "mainSeriesProperties.highLowAvgPrice.highLowPriceLabelsVisible": s.highLowLabels,
     "mainSeriesProperties.statusViewStyle.showExchange": false,
+    // The desktop legend (TradingView's, inside the plot). The mobile chart has no legend.
+    "paneProperties.legendProperties.showSeriesTitle": s.title,
+    "paneProperties.legendProperties.showSeriesOHLC": s.ohlc,
+    "paneProperties.legendProperties.showBarChange": s.barChange,
+    "paneProperties.legendProperties.showVolume": s.volume,
   }
   const up = s.upColor
   const down = s.downColor

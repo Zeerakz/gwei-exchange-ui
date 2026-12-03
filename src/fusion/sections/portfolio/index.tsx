@@ -4,7 +4,7 @@
  * `/portfolio`: the wallet page. Boards: G-Portfolio, G-Portfolio-Mobile, N-Portfolio-Empty, N-Portfolio-Loading, N-Portfolio-Tables
  * and their mobile boards. Read `docs/frontend/18-portfolio.md`.
  *
- * Query: `tab=balances|lending|open|fills|orders` (and `breakdown` on mobile), `wallet=deposit|withdraw` (opens the dialog once).
+ * Query: `tab=balances|lending|open|fills|orders|transfers` (and `breakdown` on mobile), `wallet=deposit|withdraw` (opens the dialog once).
  * The page gates itself with `RequireSession`. Desktop and mobile are two trees: only the one for the width mounts, so the
  * limit tables and the chart never run twice.
  */

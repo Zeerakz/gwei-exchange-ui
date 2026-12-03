@@ -13,7 +13,7 @@ Linear ticket: STE-80. The board doc is `design-v2/docs/08-portfolio.md`. The lo
 | `/portfolio?wallet=withdraw` | Same file | G-Transfer | N-Portfolio-Send-Mobile |
 | `/portfolio` with no session | Same file | N-Global-LoggedOut-Portfolio | N-Global-LoggedOut-Portfolio-Mobile |
 
-The route file wraps `PortfolioPage` in `<Suspense>`. The page reads `tab` and `wallet` with `useSearchParams()`. The values of `tab` are `balances`, `lending`, `open`, `fills` and `orders`. Mobile also accepts `breakdown`. Desktop shows Breakdown above the account tables, so `tab=breakdown` opens Balances on desktop.
+The route file wraps `PortfolioPage` in `<Suspense>`. The page reads `tab` and `wallet` with `useSearchParams()`. The values of `tab` are `balances`, `lending`, `open`, `fills`, `orders` and `transfers`. Mobile also accepts `breakdown`. Desktop shows Breakdown above the account tables, so `tab=breakdown` opens Balances on desktop.
 The page keeps the tab in local state, so a tab shows at once when the user selects it. The page then writes `tab` to the URL with `history.replaceState(null, …)`. The state must be `null`, because Next 16 skips its URL sync for a state that carries `__NA`. When the URL changes from outside, for example with Back, the page takes the new value.
 The `wallet` parameter opens the Deposit or Withdraw overlay once. Then the page removes the parameter from the URL.
 Deposit and Withdraw are overlays, not routes. Any page opens them with `openDeposit()` and `openWithdraw()` from `src/fusion/state/overlays.ts`. The shell mounts them.
@@ -26,10 +26,11 @@ Deposit and Withdraw are overlays, not routes. Any page opens them with `openDep
 | `WalletCard` | `cards.tsx` | Avatar, short address, copy button, network name, Deposit and Withdraw. The amber button follows the funds. |
 | `NetWorthCard` | `cards.tsx` | The net worth and the hide button. |
 | `BreakdownCard`, `BreakdownBody` | `cards.tsx` | The allocation bar and one row for each token. More than 4 tokens show the top 3 and an "Other" row. |
-| `HistoryCard`, `MobileHistory` | `history.tsx` | The change line, the range chips, the line chart, the hover tooltip and the empty state. |
+| `HistoryCard`, `MobileHistory` | `history.tsx` | The change line, the range chips, the line chart, the hover tooltip and the empty state. The desktop card also has the Value / P/L switch. |
 | `AccountTables` | `account-tables.tsx` | The desktop section: tabs, list and grid switch, refresh button and the tab content. The section has a transparent background. Mobile has no list and grid switch. It always shows the list view. |
 | `MobileTabs`, `MobileSection` | `account-tables.tsx` | The mobile section tabs and the section under them. `MobileTabs` scrolls the selected tab into view. |
-| `OpenTab`, `FillsTab`, `OrdersTab`, `LimitEmpty` | `account-tables.tsx` | Wrap the limit tables. They show the empty block of the tab when the list has no rows, and for Open orders when the `limit` service is off. |
+| `TransfersTable` | `transfers.tsx` | The Deposits & withdrawals tab. Desktop has a table with Time, Direction, Amount, USD value and Transaction. Mobile has a card for each row. The table shows "In" in green and "Out" in red. |
+| `OpenTab`, `FillsTab`, `OrdersTab`, `TransfersTab`, `LimitEmpty` | `account-tables.tsx` | Wrap the limit tables. They show the empty block of the tab when the list has no rows, and for Open orders when the `limit` service is off. |
 | `BalancesList` | `balances.tsx` | The Balances list and grid, desktop and mobile. Shows "in orders" under the amount. Every row has a Withdraw action that opens the dialog with the token of the row. The desktop list has a "Withdraw" button beside "Trade". The desktop grid card has both buttons. The mobile list has a round icon button. The mobile grid card has a full-width "Withdraw" button at the bottom, because a header chip cuts the symbol at 375 px and 390 px. |
 | `EmptyBlock`, `ErrorBlock`, `BalancesSkeleton` | `balances.tsx` | The empty block, the error block and the skeleton rows of a tab. The mobile skeleton rows keep the 44 px Withdraw chip column, so the USD column has the same place as in the loaded rows. |
 | `LendingSection` | `lending.tsx` | The Lending summary, the "Your supplies" and "Your borrows" tabs and the rows. |
@@ -56,6 +57,7 @@ The cross-unit exports of this section are `PortfolioPage` (`index.tsx`), `Depos
 | Chart points and the change line | `portfolio.getNetWorthHistory()` through `useNetWorthHistory` and `useNetWorthChange` | live returns an empty list | Endpoint needed: see Backend integration |
 | Open orders | `limit.listOpen()` | mock in development, off in production | Endpoint needed: the Gwei limit order service |
 | Fill history, order history | `portfolio.listFills()`, `portfolio.listOrderHistory()` | live returns an empty list | Endpoint needed |
+| Deposits & withdrawals | `portfolio.listTransfers()` through `useTransfers` | live returns an empty list | Endpoint needed: see Backend integration |
 | Lending tab | `lend.getPosition()` and `lend.listMarkets()` | live | The pool on chain 143 |
 | Deposit address and QR code | `useDepositAddress` | live | The active wallet |
 | Fee and Max | `portfolio.getWithdrawQuote()` through `useWithdrawQuote` | live | A gas estimate over `/api/rpc` |
@@ -105,12 +107,13 @@ The contract change of this build is additive. `WithdrawParams` has an optional 
 Add `"fusion:data":"{\"*\":\"mock\"}"` to localStorage for every scenario in this table. Without a `limit` scenario the limit mock holds one open order, which the boards with an empty Open orders tab do not show. Join a data scenario and a transaction scenario with `+`, for example `inorders+rejected`.
 
 ## Backend integration
-1. Build `GET /api/portfolio/{address}/history?range=1d|1w|all`. Return `{ success: true, data: [{ t, usd }] }` from a snapshot job. Verify the Turnkey session on the route.
+1. Build `GET /api/portfolio/{address}/history?range=1d|1w|all`. Return `{ success: true, data: [{ t, usd, flowUsd }] }` from a snapshot job. `flowUsd` is the net deposits up to that time: the USD sent into the wallet minus the USD sent out. Without it, the P/L view shows the value change. Verify the Turnkey session on the route.
 2. Set `HISTORY_ENDPOINT_READY` to `true` in `src/fusion/data/live/portfolio.ts`. The chart then replaces the empty state.
 3. Build the swap execution log, then `GET /api/orders/{address}/history` and `/fills`. Set `ORDERS_ENDPOINT_READY` to `true` in the same file. Update `visibleTabs` in `util.ts` to show the history tabs in live mode when the endpoints are ready.
-4. Build the Gwei limit order service. Set `NEXT_PUBLIC_FUSION_DATA="limit=live"`. The Open orders tab and the "in orders" lines then show real rows.
-5. Decide if the net worth counts lend supply and debt. Today it counts wallet tokens only.
-6. Test the Withdraw flow on Mainnet with a small amount. Send the first transaction alone and check `receipt.status`.
+4. Build `GET /api/portfolio/{address}/transfers`. Return `{ success: true, data: TransferRow[] }`, newest first. Read the transfers from an indexer or an explorer API. The public RPC reads only 100 blocks for each request, and it cannot list MON transfers. A deposit is a transfer in with no transfer out in the same transaction. A withdrawal is a transfer out with no transfer in. Leave out swaps. Use the price at the time of the transfer for `usd`. Set `TRANSFERS_ENDPOINT_READY` to `true` and show the tab in live mode in `visibleTabs`. The same data gives `flowUsd` for step 1.
+5. Build the Gwei limit order service. Set `NEXT_PUBLIC_FUSION_DATA="limit=live"`. The Open orders tab and the "in orders" lines then show real rows.
+6. Decide if the net worth counts lend supply and debt. Today it counts wallet tokens only.
+7. Test the Withdraw flow on Mainnet with a small amount. Send the first transaction alone and check `receipt.status`.
 
 ## Rules
 1. One amber button in a view. An empty wallet makes Deposit amber. A funded wallet makes Withdraw amber. The order is always Deposit left, Withdraw right. `WalletCard` and `MobilePortfolio` enforce it.
@@ -127,7 +130,7 @@ Add `"fusion:data":"{\"*\":\"mock\"}"` to localStorage for every scenario in thi
 10. The APY column of Balances is empty. No source gives a true APY.
 11. "Get test tokens" needs the `faucet` service. The Deposit overlay also hides the link on `/faucet`.
 12. The page has no Positions tab, no Holdings PnL, no Import wallet and no Export wallet. Settings holds the last two.
-13. Open orders needs the `limit` service. Fill history and Order history need the `portfolio` service in mock mode. A link to a hidden tab opens Balances. An available tab with no rows shows its own empty block, for example "No open orders".
+13. Open orders needs the `limit` service. Fill history, Order history and Deposits & withdrawals need the `portfolio` service in mock mode. A link to a hidden tab opens Balances. An available tab with no rows shows its own empty block, for example "No open orders".
 14. A dialog or sheet gives the focus back to the control that opened it. `ModalShell` stores the opener when it mounts.
 15. The range chips stay live while the history loads. They show no selection until the data arrives.
 16. The balances query retries once after 500 ms. The error state shows within about 1.5 seconds.
@@ -136,6 +139,8 @@ Add `"fusion:data":"{\"*\":\"mock\"}"` to localStorage for every scenario in thi
 19. The refresh icon spins while the first load runs as well as while a refresh runs.
 20. In mock mode the balances follow the shared limit store. "in orders" is what the open orders reserve, so the row total never counts it twice. A cancel frees the reserve and removes "in orders". A new order reserves funds. A fill moves the totals by the fill. The scenarios `partial`, `funds-partial`, `partial-cancelled` and `funds-filled` hold a fill already, so pair each with the same limit scenario. With `limit` off the rows are the scenario totals and nothing is in orders. A sell order shows "in orders" only when the wallet holds the token: pair `limit=sell` with `portfolio=wmon`.
 21. A failed withdrawal has two causes. A rejected transaction never reaches the chain. The text says "Nothing was sent." A transaction that reaches the chain and fails spends the fee. The text says "The transaction failed on the network. The network fee was spent." It also shows "View on explorer" with the hash. The toast has the same link.
+24. The desktop history card has a Value / P/L switch next to the range chips. Value draws the net worth. P/L draws the profit and loss since the start of the range, so the dashed line is $0 and the ticks read "+$5" or "−$5". The change line reads "profit" or "loss" before the period. P/L is the value change minus the change in net deposits (`plPoints` in `util.ts`), so a deposit is not profit. The line is green above $0 and red below it, and the area fills the space between the line and $0. The $0 tick always shows. The percent uses the Modified Dietz method. Its base is the start value plus each deposit, weighted by the time that the deposit was in the wallet. The switch starts on Value and resets when the page loads again. Mobile has no switch.
+25. Deposits & withdrawals lists the money that came into the wallet ("In") and went out of it ("Out"), newest first. The amount has a + or − sign. The tab leaves out swaps, because Order history shows them. The example rows add up to the example balances: 2,480 MON in, 332.40 USDC in and 20 USDC out.
 
 ### Layout and surfaces
 
@@ -154,7 +159,7 @@ Add `"fusion:data":"{\"*\":\"mock\"}"` to localStorage for every scenario in thi
 6. The desktop title of the dialog is "Transfer" on the form and in the Deposit view, as the board shows. The mobile title is "Withdraw".
 7. The Deposit overlay opens the Deposit view with no switch, as N-Portfolio-Deposit shows. The Withdraw dialog has the switch.
 8. The net worth includes funds in orders. Lend supply and debt are not added.
-9. The Open orders, Fill history and Order history tabs ignore the list and grid switch. The boards draw a grid of cards for each table. The limit section does not build the grid yet.
+9. The Open orders, Fill history, Order history and Deposits & withdrawals tabs ignore the list and grid switch. The boards draw a grid of cards for each table. The limit section does not build the grid yet.
 10. The mobile Withdraw progress toast can wrap and shows a dismiss button. The shell owns this board difference.
 
 ## New terms

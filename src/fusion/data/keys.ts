@@ -86,6 +86,7 @@ export const keys = {
     netWorthHistory: (address: Address | null, range: HistoryRange) => ["portfolio", "netWorthHistory", addr(address), range] as const,
     orderHistory: (address: Address | null) => ["portfolio", "orderHistory", addr(address)] as const,
     fills: (address: Address | null) => ["portfolio", "fills", addr(address)] as const,
+    transfers: (address: Address | null) => ["portfolio", "transfers", addr(address)] as const,
     withdrawQuote: (to: string, amount: string | null) => ["portfolio", "withdrawQuote", addr(to), amount] as const,
     recipientIsContract: (address: Address | null, network: Network) => ["portfolio", "recipientIsContract", network, addr(address)] as const,
   },

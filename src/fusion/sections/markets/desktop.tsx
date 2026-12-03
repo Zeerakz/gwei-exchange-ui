@@ -395,6 +395,7 @@ function Table({ ui, cols }: { ui: MarketsUi; cols: TableColumns }) {
         </>
       )}
       {view.state === "empty" && <NoRows ui={ui} />}
+      <Footer ui={ui} />
       <div ref={sentinel} aria-hidden="true" className="h-px" />
     </TableScroll>
   )
@@ -428,6 +429,10 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: stri
   )
 }
 
+/**
+ * The status line at the end of the list: loading, "Load more", the filter counts. It sits inside the table scroll area, after
+ * the last row, so the rows use the full height. With every token loaded and no filter, the list ends on its last row.
+ */
 function Footer({ ui }: { ui: MarketsUi }) {
   const { view, params } = ui
   const loaded = view.rows.length
@@ -468,10 +473,9 @@ function Footer({ ui }: { ui: MarketsUi }) {
     } else if (view.hasMore) {
       text = `Showing ${loaded} of ${total} tokens`
       action = <FooterLink onClick={view.loadMore}>Load more</FooterLink>
-    } else if (loaded > 0) {
-      text = `All ${total} tokens loaded`
     }
   }
+  if (!text && !action) return null
   return (
     <div aria-live="polite" className="flex h-10 flex-none items-center justify-center gap-3 text-fu-13 text-fu-text-2">
       {text && <span>{text}</span>}
@@ -496,7 +500,6 @@ function Body({ ui }: { ui: MarketsUi }) {
     <>
       {view.stale && <StaleBanner layout="desktop" ageText={view.updatedAt ? timeAgo(view.updatedAt, now) : "a while ago"} retrying={view.refreshing} onRetry={view.refresh} />}
       {bareEmpty ? <NoRows ui={ui} /> : <Table ui={ui} cols={cols} />}
-      {!bareEmpty && <Footer ui={ui} />}
     </>
   )
 }

@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * The chart card: desktop (F-Trade: toolbar, OHLC line, TradingView plot, range bar) and mobile (F-Trade-Mobile: Chart and Depth
+ * The chart card: desktop (F-Trade: toolbar, TradingView plot with its legend, range bar) and mobile (F-Trade-Mobile: Chart and Depth
  * tabs, the interval chip and the MON / USD chip over the plot). The "Depth" tab shows the depth chart. Fullscreen fills the window.
  * "Loading chart" shows a spinner until TradingView is ready. A pair with no candles shows "No price data yet".
  */
@@ -9,13 +9,13 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 
 import { useHasOrderBook, useMonUsd, type Address, type PairRef } from "@/fusion/data"
 import { cn } from "@/fusion/lib/cn"
-import { MISSING, formatPrice, formatTime } from "@/fusion/lib/format"
+import { formatTime } from "@/fusion/lib/format"
 import { useNow } from "@/fusion/lib/time"
 import { IconButton, IconCalendar, IconCamera, IconGear, IconIndicators, Segmented, Spinner } from "@/fusion/ui"
 
 import { AlertBell } from "../../alerts/bell"
 import { DepthChart } from "../DepthChart"
-import { intervalChip, useTradeUi, type IndicatorKey } from "../state"
+import { useTradeUi, type IndicatorKey } from "../state"
 import type { FusionFeed } from "./datafeed"
 import { ChartTypeMenu, GotoDialog, IndicatorsDialog, IntervalMenu, SettingsDialog } from "./menus"
 import { overridesFor, useChartSettings } from "./settings"
@@ -68,8 +68,9 @@ function ChartViewTabs({ ui, chartView, bookAvailable }: Pick<ReturnType<typeof 
           aria-pressed={chartView === v}
           onClick={() => ui.setChartView(v)}
           className={cn(
-            "h-8 whitespace-nowrap rounded-fu-pill border-0 px-4 text-fu-14 font-semibold",
-            chartView === v ? "bg-fu-hover text-fu-text" : "bg-transparent text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
+            // Plain text like the mobile row: the selected view is bold white, no pill behind it.
+            "h-8 whitespace-nowrap rounded-fu-pill border-0 px-4 text-fu-14",
+            chartView === v ? "bg-transparent font-bold text-fu-text" : "bg-transparent font-semibold text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
           )}
         >
           {l}
@@ -142,31 +143,6 @@ function Divider() {
 }
 
 const TOOL = "flex h-8 w-8 flex-none items-center justify-center rounded-fu-pill border-0 bg-transparent text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
-
-function OhlcLine({ label, model }: { label: string; model: ReturnType<typeof useChartModel> }) {
-  const { settings, bar, ui } = model
-  const f = (v: number | undefined) => (v === undefined ? MISSING : formatPrice(v, { currency: "", decimals: 6 }).text)
-  const change = bar ? ((bar.close - bar.open) / bar.open) * 100 : null
-  return (
-    <div className="flex h-4 flex-none items-center gap-4 whitespace-nowrap text-fu-13 text-fu-text-2">
-      {settings.title && (
-        <span>
-          {label} · {intervalChip(ui.interval)}
-        </span>
-      )}
-      {settings.ohlc && (
-        <>
-          <span>O {f(bar?.open)}</span>
-          <span>H {f(bar?.high)}</span>
-          <span>L {f(bar?.low)}</span>
-          <span>C {f(bar?.close)}</span>
-        </>
-      )}
-      {settings.barChange && change != null && <span>{`${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(2)}%`}</span>}
-      {settings.volume && bar && <span>V {Math.round(bar.volume).toLocaleString("en-US")}</span>}
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Desktop
@@ -271,7 +247,8 @@ export function ChartCardDesktop(props: ChartCardProps) {
             { value: "MON", label: "MON" },
             { value: "USD", label: "USD" },
           ]}
-          itemClassName="h-7 px-2 text-fu-13"
+          className="bg-transparent"
+          itemClassName="h-7 bg-transparent px-2 text-fu-13"
         />
         {!depth && <span className="flex-1" />}
         {!depth && (
@@ -291,7 +268,6 @@ export function ChartCardDesktop(props: ChartCardProps) {
           </>
         )}
       </div>
-      {depth || model.empty ? null : <OhlcLine label={props.label} model={model} />}
       {depth ? <DepthChart pair={props.pair} baseSymbol={props.baseSymbol} /> : null}
       <div className={cn("flex min-h-0 flex-1 flex-col", depth && "hidden")}>
         <Plot props={props} model={model} />
@@ -327,8 +303,8 @@ export function ChartCardDesktop(props: ChartCardProps) {
               aria-pressed={scale === m}
               onClick={() => pick(m)}
               className={cn(
-                "h-7 whitespace-nowrap rounded-fu-pill border-0 px-3 text-fu-13 font-semibold",
-                scale === m ? "bg-fu-hover text-fu-text" : "bg-transparent text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
+                "h-7 whitespace-nowrap rounded-fu-pill border-0 px-3 text-fu-13",
+                scale === m ? "bg-transparent font-bold text-fu-text" : "bg-transparent font-semibold text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
               )}
             >
               {l}
@@ -342,8 +318,8 @@ export function ChartCardDesktop(props: ChartCardProps) {
               controller?.setScaleMode("auto")
             }}
             className={cn(
-              "h-7 whitespace-nowrap rounded-fu-pill border-0 px-3 text-fu-13 font-semibold",
-              scale === "auto" ? "bg-fu-hover text-fu-text" : "bg-transparent text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
+              "h-7 whitespace-nowrap rounded-fu-pill border-0 px-3 text-fu-13",
+              scale === "auto" ? "bg-transparent font-bold text-fu-text" : "bg-transparent font-semibold text-fu-text-2 hover:bg-fu-chip hover:text-fu-text"
             )}
           >
             auto

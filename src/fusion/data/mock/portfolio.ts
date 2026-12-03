@@ -34,6 +34,7 @@ import type {
   NetWorth,
   OrderHistoryRow,
   PortfolioService,
+  TransferRow,
   WithdrawQuote,
 } from "../contracts"
 import { floorDec, numToDec } from "../decimal-math"
@@ -312,6 +313,24 @@ function fillRows(): FillRow[] {
   return rows
 }
 
+/**
+ * The example deposits and withdrawals. They add up to the base holdings: 2,480 MON in, 332.40 USDC in and 20 USDC out
+ * (312.40 USDC). The two deposits come before the example history starts (24 Sep) and the withdrawal after its last point (5 Oct
+ * 20:00), so the history line has no jump that the table does not explain.
+ */
+function transferRows(): TransferRow[] {
+  if (hasScenario("portfolio", "empty") || hasScenario("portfolio", "zero")) return []
+  const min = 60 * 1000
+  const hour = 60 * min
+  const day = 24 * hour
+  const start = HISTORY_T0 * 1000
+  return [
+    { id: "tr-out-1", time: MARKET_BUY_TIME - 6 * min, direction: "out", symbol: "USDC", amount: "20.00", usd: "20.00", txHash: `0x2b9d${"7e3a".repeat(14)}41f0` },
+    { id: "tr-in-2", time: start - (14 * hour + 48 * min), direction: "in", symbol: "MON", amount: "2480.00", usd: "86.40", txHash: `0xa4e1${"5c80".repeat(14)}9c27` },
+    { id: "tr-in-1", time: start - (2 * day + 9 * hour + 30 * min), direction: "in", symbol: "USDC", amount: "332.40", usd: "332.40", txHash: `0x6f03${"b1d6".repeat(14)}d58a` },
+  ]
+}
+
 /** The fixture holding of a token address. `null` for MON (native) and for an address the mock does not know. */
 function tokenHolding(state: PortfolioMockState, token: Address | undefined): { symbol: string; available: number } | null {
   if (!token || /^0x0{40}$/i.test(token)) return null
@@ -392,6 +411,13 @@ export function createMockPortfolioService(ctx: AdapterContext): PortfolioServic
     listFills: (address, opts) =>
       mockLatency("portfolio", () => {
         const rows = stateFor(address) === EMPTY_STATE ? [] : fillRows()
+        const offset = opts?.offset ?? 0
+        return rows.slice(offset, opts?.limit ? offset + opts.limit : undefined)
+      }),
+
+    listTransfers: (address, opts) =>
+      mockLatency("portfolio", () => {
+        const rows = stateFor(address) === EMPTY_STATE ? [] : transferRows()
         const offset = opts?.offset ?? 0
         return rows.slice(offset, opts?.limit ? offset + opts.limit : undefined)
       }),

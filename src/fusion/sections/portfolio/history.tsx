@@ -4,6 +4,7 @@
  * Net worth history: the desktop card ("Portfolio history") and the mobile block (change line, range chips, chart).
  * The chart is drawn from `useNetWorthHistory`. Live mode has no history endpoint yet, so the empty copy shows
  * "Portfolio history is not available yet." The chart colour follows the direction of the change (green up, red down).
+ * The desktop card has a Value / P/L switch. P/L draws the profit since the start of the range (`plPoints`): the dashed line is $0.
  */
 import { useState } from "react"
 
@@ -14,14 +15,18 @@ import { IconArrowDown, IconArrowUp, Segmented, Skeleton } from "@/fusion/ui"
 
 import {
   HISTORY_EMPTY,
+  MODE_OPTIONS,
   RANGE_OPTIONS,
   buildChart,
   dayLabel,
   maskText,
   periodLabel,
+  plChange,
+  plPoints,
   signedPct,
   signedUsd,
   type ChartModel,
+  type HistoryMode,
 } from "./util"
 
 function historyEmptyCopy() {
@@ -37,13 +42,14 @@ function ChartGlyph() {
 }
 
 /** The change line: arrow, "+$8.20 (+2.11%)" and the period. Green and red show only the direction. */
-function ChangeLine({ range, hidden, mobile }: { range: HistoryRange; hidden: boolean; mobile?: boolean }) {
+function ChangeLine({ range, hidden, mobile, pl }: { range: HistoryRange; hidden: boolean; mobile?: boolean; pl?: PlChange | null }) {
   const change = useNetWorthChange(range)
   if (!change) return null
-  const colour = change.up ? "var(--up)" : "var(--down)"
-  const text = `${signedUsd(change.amount, hidden)} ${signedPct(change.percent)}`.trim()
-  const period = periodLabel(range, change.first.time)
-  const Arrow = change.up ? IconArrowUp : IconArrowDown
+  const shown = pl ?? change
+  const colour = shown.up ? "var(--up)" : "var(--down)"
+  const text = `${signedUsd(shown.amount, hidden)} ${signedPct(shown.percent)}`.trim()
+  const period = pl ? `${pl.up ? "profit" : "loss"}, ${periodLabel(range, change.first.time)}` : periodLabel(range, change.first.time)
+  const Arrow = shown.up ? IconArrowUp : IconArrowDown
   if (mobile) {
     return (
       <div className="flex min-w-0 flex-col">
@@ -83,6 +89,15 @@ function RangeChips({ range, onRange, mobile, loading }: { range: HistoryRange; 
   )
 }
 
+/** Value or P/L. Same look as the range chips. */
+function ModeChips({ mode, onMode }: { mode: HistoryMode; onMode: (m: HistoryMode) => void }) {
+  return (
+    <Segmented aria-label="Chart" size="sm" value={mode} onValueChange={onMode} options={MODE_OPTIONS} itemClassName="font-semibold text-fu-13" />
+  )
+}
+
+type PlChange = NonNullable<ReturnType<typeof plChange>>
+
 interface PlotProps {
   chart: ChartModel
   up: boolean
@@ -95,10 +110,15 @@ interface PlotProps {
 
 /** The line, the area, the start line, the last dot, the hover columns, the tooltip and the date row. */
 function Plot({ chart, up, mobile, hover, onHover, tipText, label }: PlotProps) {
-  const colour = up ? "var(--up)" : "var(--down)"
+  const zero = chart.zeroTop
+  // P/L: a dot takes the colour of its side of $0. Value: one colour for the whole chart.
+  const colourAt = (top: number) => (zero === null ? (up ? "var(--up)" : "var(--down)") : top > zero ? "var(--down)" : "var(--up)")
+  const colour = colourAt(chart.lastTop)
   const hoverX = hover !== null ? chart.xs[hover] : 0
   const hoverY = hover !== null ? chart.ys[hover] : 0
   const gradientId = mobile ? "nwfill-m" : "nwfill"
+  const strokeId = `${gradientId}-line`
+  const z = zero === null ? 0 : zero / 100
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", mobile ? "gap-1" : "gap-2")}>
       <div className={cn("flex min-h-0 gap-2", mobile ? "h-28 flex-none" : "flex-1")}>
@@ -108,13 +128,37 @@ function Plot({ chart, up, mobile, hover, onHover, tipText, label }: PlotProps) 
             <div aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-[var(--guide-soft)]" style={{ top: `${chart.startTop}%` }} />
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute left-0 top-0 h-full w-full overflow-visible">
               <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" style={{ stopColor: colour }} stopOpacity="0.14" />
-                  <stop offset="1" style={{ stopColor: colour }} stopOpacity="0" />
-                </linearGradient>
+                {zero === null ? (
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" style={{ stopColor: colour }} stopOpacity="0.14" />
+                    <stop offset="1" style={{ stopColor: colour }} stopOpacity="0" />
+                  </linearGradient>
+                ) : (
+                  <>
+                    {/* Both in box units, so the colour change is at $0 for the line and the area. */}
+                    <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+                      <stop offset="0" style={{ stopColor: "var(--up)" }} stopOpacity="0.18" />
+                      <stop offset={z} style={{ stopColor: "var(--up)" }} stopOpacity="0.02" />
+                      <stop offset={z} style={{ stopColor: "var(--down)" }} stopOpacity="0.02" />
+                      <stop offset="1" style={{ stopColor: "var(--down)" }} stopOpacity="0.18" />
+                    </linearGradient>
+                    <linearGradient id={strokeId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+                      <stop offset={z} style={{ stopColor: "var(--up)" }} />
+                      <stop offset={z} style={{ stopColor: "var(--down)" }} />
+                    </linearGradient>
+                  </>
+                )}
               </defs>
               <polygon points={chart.area} fill={`url(#${gradientId})`} />
-              <polyline points={chart.line} fill="none" style={{ stroke: colour }} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              <polyline
+                points={chart.line}
+                fill="none"
+                style={{ stroke: zero === null ? colour : `url(#${strokeId})` }}
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
             </svg>
             <div aria-hidden="true" className="absolute left-full h-2 w-2 -ml-1 -mt-1 rounded-fu-round" style={{ top: `${chart.lastTop}%`, background: colour }} />
             {!mobile &&
@@ -124,7 +168,7 @@ function Plot({ chart, up, mobile, hover, onHover, tipText, label }: PlotProps) 
             {!mobile && hover !== null && (
               <>
                 <div aria-hidden="true" className="pointer-events-none absolute bottom-0 top-0 w-px bg-[var(--guide-soft)]" style={{ left: `${hoverX}%` }} />
-                <div aria-hidden="true" className="pointer-events-none absolute -ml-[5px] -mt-[5px] h-2.5 w-2.5 rounded-fu-round" style={{ left: `${hoverX}%`, top: `${hoverY}%`, background: colour }} />
+                <div aria-hidden="true" className="pointer-events-none absolute -ml-[5px] -mt-[5px] h-2.5 w-2.5 rounded-fu-round" style={{ left: `${hoverX}%`, top: `${hoverY}%`, background: colourAt(hoverY) }} />
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute top-0 flex h-7 items-center whitespace-nowrap rounded-fu-input bg-fu-chip px-3 text-fu-13 font-semibold"
@@ -168,12 +212,14 @@ function Plot({ chart, up, mobile, hover, onHover, tipText, label }: PlotProps) 
   )
 }
 
-function useHistoryView(range: HistoryRange, hidden: boolean, mobile: boolean) {
+function useHistoryView(range: HistoryRange, hidden: boolean, mobile: boolean, mode: HistoryMode = "value") {
   const history = useNetWorthHistory(range)
   const change = useNetWorthChange(range)
-  const points = history.data ?? []
-  const chart = buildChart(points, { mobile, range, hidden })
-  return { history, change, points, chart }
+  const raw = history.data ?? []
+  const pl = mode === "pl" ? plChange(raw) : null
+  const points = mode === "pl" ? plPoints(raw) : raw
+  const chart = buildChart(points, { mobile, range, hidden, signed: mode === "pl" })
+  return { history, change, points, chart, pl }
 }
 
 export interface HistoryProps {
@@ -186,8 +232,11 @@ export interface HistoryProps {
 
 /** Desktop card "Portfolio history" (G-Portfolio). */
 export function HistoryCard({ range, onRange, hidden, status }: HistoryProps) {
-  const { history, change, points, chart } = useHistoryView(range, hidden, false)
+  const [mode, setMode] = useState<HistoryMode>("value")
+  const { history, change, points, chart, pl } = useHistoryView(range, hidden, false, mode)
   const [hover, setHover] = useState<number | null>(null)
+  // A point's text: the net worth, or the signed P/L.
+  const pointText = (i: number) => (mode === "pl" ? signedUsd(points[i].usd, hidden) : maskText(hidden, formatUsd(points[i].usd)))
   const hasChart = !!chart && !!change
   const loading = status === "loading" || (status === "loaded" && history.isPending)
   const unavailable = status === "error" || (history.isError && !history.data)
@@ -210,10 +259,9 @@ export function HistoryCard({ range, onRange, hidden, status }: HistoryProps) {
     )
   } else {
     const h = hover !== null && hover < points.length ? hover : null
-    const tip = h !== null ? `${maskText(hidden, formatUsd(points[h].usd))} · ${dayLabel(points[h].time, true)}` : ""
-    body = (
-      <Plot chart={chart} up={change.up} mobile={false} hover={h} onHover={setHover} tipText={tip} label={`Net worth over ${periodLabel(range, change.first.time)}`} />
-    )
+    const tip = h !== null ? `${pointText(h)} · ${dayLabel(points[h].time, true)}` : ""
+    const label = `${mode === "pl" ? "Profit and loss" : "Net worth"} over ${periodLabel(range, change.first.time)}`
+    body = <Plot chart={chart} up={(pl ?? change).up} mobile={false} hover={h} onHover={setHover} tipText={tip} label={label} />
   }
 
   const showChips = loading || (hasChart && !unavailable)
@@ -228,15 +276,20 @@ export function HistoryCard({ range, onRange, hidden, status }: HistoryProps) {
           ) : hasChart && !unavailable ? (
             h !== null ? (
               <span className="flex h-5 items-center gap-2 whitespace-nowrap text-fu-14 leading-5">
-                <span className="font-bold">{maskText(hidden, formatUsd(points[h].usd))}</span>
+                <span className="font-bold">{pointText(h)}</span>
                 <span className="text-fu-text-2">{dayLabel(points[h].time, true)}</span>
               </span>
             ) : (
-              <ChangeLine range={range} hidden={hidden} />
+              <ChangeLine range={range} hidden={hidden} pl={pl} />
             )
           ) : null}
         </div>
-        {showChips && <RangeChips range={range} onRange={onRange} loading={loading} />}
+        {showChips && (
+          <div className="flex flex-none items-center gap-2">
+            {!loading && <ModeChips mode={mode} onMode={setMode} />}
+            <RangeChips range={range} onRange={onRange} loading={loading} />
+          </div>
+        )}
       </div>
       {body}
     </section>

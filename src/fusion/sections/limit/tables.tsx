@@ -50,7 +50,7 @@ export type { HistorySub, LimitLayout } from "./model"
  * Tx hash text, the "avg" note, the side arrow) so the table fits with no horizontal scroll. Header and rows share one spec,
  * and the flexible tracks are `minmax(N,Nfr)` with an explicit minimum, so both grids resolve to the same tracks.
  */
-interface ColSpec {
+export interface ColSpec {
   cols: string
   gap: number
   /** Width the grid needs: the sum of the track minimums, the gaps and the 16 px row padding. */
@@ -58,7 +58,7 @@ interface ColSpec {
 }
 
 const ROW_PAD = 16
-const spec = (cols: string, gap: number, tracks: number[]): ColSpec => ({ cols, gap, min: tracks.reduce((a, b) => a + b, 0) + gap * (tracks.length - 1) + ROW_PAD })
+export const spec = (cols: string, gap: number, tracks: number[]): ColSpec => ({ cols, gap, min: tracks.reduce((a, b) => a + b, 0) + gap * (tracks.length - 1) + ROW_PAD })
 
 function openSpec(compact: boolean, showPair: boolean): ColSpec {
   // Board tracks (T-Limit-4-Open at 720 px: Size ends at 336, Price at 459, Filled starts at 475; N-Limit-OrderFunds-Portfolio at
@@ -84,7 +84,7 @@ const FILLS_COMPACT = spec("72px 44px minmax(110px,1fr) 66px minmax(88px,1fr) 64
  * layout shows then, so the first render never flashes the compact one on a wide panel.
  */
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect
-function useTableWidth(): [(el: HTMLDivElement | null) => void, number] {
+export function useTableWidth(): [(el: HTMLDivElement | null) => void, number] {
   const [el, setEl] = useState<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(0)
   useIsoLayoutEffect(() => {
@@ -100,21 +100,21 @@ function useTableWidth(): [(el: HTMLDivElement | null) => void, number] {
 }
 
 /** Header row: 24 px, 13 px grey, the same grid as the rows. `flush`: no gap under it (the Portfolio boards, whose 56 px rows centre their content). */
-function HeaderRow({ spec: { cols, gap, min }, flush, children }: { spec: ColSpec; flush?: boolean; children: React.ReactNode }) {
+export function HeaderRow({ spec: { cols, gap, min }, flush, children }: { spec: ColSpec; flush?: boolean; children: React.ReactNode }) {
   return (
     <div role="row" className={cn("grid h-9 flex-none items-center whitespace-nowrap rounded-[10px] bg-[color:var(--fu-table-head,var(--panel))] px-2 text-fu-13 text-fu-text-2", !flush && "mb-2")} style={{ gridTemplateColumns: cols, columnGap: gap, minWidth: min }}>
       {children}
     </div>
   )
 }
-const Head = ({ children, right }: { children?: React.ReactNode; right?: boolean }) => (
+export const Head = ({ children, right }: { children?: React.ReactNode; right?: boolean }) => (
   <span role="columnheader" className={cn(right && "text-right")}>
     {children}
   </span>
 )
 
 /** Trade rows sit inside the account card. Tall Portfolio rows sit on the page. */
-function DataRow({ spec: { cols, gap, min }, busy, dim, tall, children }: { spec: ColSpec; busy?: boolean; dim?: boolean; tall?: boolean; children: React.ReactNode }) {
+export function DataRow({ spec: { cols, gap, min }, busy, dim, tall, children }: { spec: ColSpec; busy?: boolean; dim?: boolean; tall?: boolean; children: React.ReactNode }) {
   return (
     <Tr
       height={tall ? 56 : 40}
@@ -131,13 +131,13 @@ function DataRow({ spec: { cols, gap, min }, busy, dim, tall, children }: { spec
   )
 }
 
-const Cell = ({ right, className, title, children }: { right?: boolean; className?: string; title?: string; children: React.ReactNode }) => (
+export const Cell = ({ right, className, title, children }: { right?: boolean; className?: string; title?: string; children: React.ReactNode }) => (
   <div role="cell" title={title} className={cn("flex items-center", right && "justify-end text-right", className)}>
     {children}
   </div>
 )
 
-function Scroll({ label, minWidth, measureRef, children, busy }: { label: string; minWidth: number; measureRef: (el: HTMLDivElement | null) => void; children: React.ReactNode; busy?: boolean }) {
+export function Scroll({ label, minWidth, measureRef, children, busy }: { label: string; minWidth: number; measureRef: (el: HTMLDivElement | null) => void; children: React.ReactNode; busy?: boolean }) {
   return (
     <div ref={measureRef} role="table" aria-label={label} aria-busy={busy || undefined} className="flex min-h-0 flex-1 flex-col overflow-x-auto">
       <div className="flex min-h-0 flex-1 flex-col" style={{ minWidth }}>
@@ -147,7 +147,7 @@ function Scroll({ label, minWidth, measureRef, children, busy }: { label: string
   )
 }
 
-function ListScroll({ children }: { children: React.ReactNode }) {
+export function ListScroll({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">{children}</div>
 }
 
@@ -161,7 +161,7 @@ function MobileRefresh({ onClick, spinning }: { onClick: () => void; spinning: b
   )
 }
 
-function ListError({ what, onRetry }: { what: string; onRetry: () => void }) {
+export function ListError({ what, onRetry }: { what: string; onRetry: () => void }) {
   return <ErrorState title={`Couldn't load ${what}`} action={<Button variant="secondary" size="sm" onClick={onRetry}>Try again</Button>} />
 }
 

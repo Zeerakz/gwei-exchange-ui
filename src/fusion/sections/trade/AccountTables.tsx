@@ -44,14 +44,15 @@ export type HistorySubTab = "orders" | "fills"
 /**
  * The tab and the History sub tab. The URL (`?tab=`, `?hsub=`) sets them on entry, and every change writes back with
  * `history.replaceState`, so a tab switch needs no server round trip. A hidden tab falls back to Balances.
+ * `defaultTab` is the tab without `?tab=`: Balances on Trade, Lending on the Lend market page.
  */
-export function useAccountTab(): { tab: AccountTab; hsub: HistorySubTab; setTab: (t: AccountTab) => void; setHsub: (s: HistorySubTab) => void; limitOn: boolean; historyOn: boolean } {
+export function useAccountTab(defaultTab: AccountTab = "balances"): { tab: AccountTab; hsub: HistorySubTab; setTab: (t: AccountTab) => void; setHsub: (s: HistorySubTab) => void; limitOn: boolean; historyOn: boolean } {
   const params = useSearchParams()
   const limitOn = isEnabled("limit")
   const historyOn = getMode("portfolio") === "mock"
   const urlTab = params.get("tab")
   const urlHsub = params.get("hsub")
-  const parse = (raw: string | null): AccountTab => (raw === "lending" || raw === "open" || raw === "history" || raw === "balances" ? raw : "balances")
+  const parse = (raw: string | null): AccountTab => (raw === "lending" || raw === "open" || raw === "history" || raw === "balances" ? raw : defaultTab)
   const [tabState, setTabState] = useState<AccountTab>(() => parse(urlTab))
   const [hsub, setHsubState] = useState<HistorySubTab>(urlHsub === "fills" ? "fills" : "orders")
   // A new link (another `?tab=`) wins over the local choice. The value this hook wrote itself is not a new link: skip its echo.
@@ -88,7 +89,7 @@ export function useAccountTab(): { tab: AccountTab; hsub: HistorySubTab; setTab:
     historyOn,
     setTab: (t) => {
       setTabState(t)
-      write({ tab: t === "balances" ? null : t, hsub: t === "history" && hsub === "fills" ? "fills" : null })
+      write({ tab: t === defaultTab ? null : t, hsub: t === "history" && hsub === "fills" ? "fills" : null })
     },
     setHsub: (s) => {
       setHsubState(s)
@@ -427,8 +428,9 @@ function LendSummary() {
 // ---------------------------------------------------------------------------------------------------------------
 // Desktop panel
 // ---------------------------------------------------------------------------------------------------------------
-export function AccountPanelDesktop({ pair }: { pair?: PairRef } = {}) {
-  const { tab, hsub, setTab, setHsub, limitOn, historyOn } = useAccountTab()
+/** `defaultTab`: the tab without `?tab=` in the URL. The Lend market page passes "lending". */
+export function AccountPanelDesktop({ pair, defaultTab = "balances" }: { pair?: PairRef; defaultTab?: AccountTab } = {}) {
+  const { tab, hsub, setTab, setHsub, limitOn, historyOn } = useAccountTab(defaultTab)
   const { status } = useIdentity()
   const balances = usePortfolioBalances()
   const lend = useLendPosition()

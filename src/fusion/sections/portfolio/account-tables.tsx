@@ -3,11 +3,11 @@
 /**
  * The account tables: the desktop section (tabs, list or grid, refresh) and the mobile sections.
  * Balances and Lending are built here. Open orders, Fill history and Order history come from the limit section
- * (`OpenOrdersTable`, `OrderHistoryTable`).
+ * (`OpenOrdersTable`, `OrderHistoryTable`). Deposits & withdrawals is `TransfersTable` (transfers.tsx).
  */
 import { useEffect } from "react"
 
-import { getMode, isEnabled, useFaucetAvailability, useOpenOrders } from "@/fusion/data"
+import { getMode, isEnabled, useFaucetAvailability, useOpenOrders, useTransfers } from "@/fusion/data"
 import { cn } from "@/fusion/lib/cn"
 import { IconButton, IconGrid, IconList, IconSync, Segmented, Tabs } from "@/fusion/ui"
 
@@ -16,6 +16,7 @@ import { OpenOrdersTable, OrderHistoryTable } from "../limit/tables"
 import { BalancesList, BalancesSkeleton, EmptyBlock, ErrorBlock } from "./balances"
 import { BreakdownBody, tokensDetected } from "./cards"
 import { LendingSection } from "./lending"
+import { TransfersTable } from "./transfers"
 import type { Holdings, Refresher } from "./use-portfolio"
 import { EMPTY_COPY, visibleTabs, type SectionId } from "./util"
 
@@ -52,7 +53,7 @@ interface ContentProps {
  * The empty state of Open orders, Fill history and Order history. One centred block (icon, title, body) like the Balances and
  * Lending tabs. On mobile it sits on its own panel, because the limit tables bring a panel only when they hold rows.
  */
-function LimitEmpty({ tab, layout }: { tab: "open" | "fills" | "orders"; layout: "desktop" | "mobile" }) {
+function LimitEmpty({ tab, layout }: { tab: "open" | "fills" | "orders" | "transfers"; layout: "desktop" | "mobile" }) {
   const copy = EMPTY_COPY[tab]
   const block = <EmptyBlock layout={layout} title={copy.title} body={copy.body} />
   return layout === "mobile" ? <div className="flex flex-none flex-col rounded-fu-panel bg-fu-panel">{block}</div> : block
@@ -80,6 +81,12 @@ function OrdersTab({ layout }: { layout: "desktop" | "mobile" }) {
   const list = useHistoryRows()
   if (!list.loading && !list.error && list.rows.length === 0) return <LimitEmpty tab="orders" layout={layout} />
   return <OrderHistoryTable layout={layout} sub="orders" chrome={false} />
+}
+
+function TransfersTab({ layout }: { layout: "desktop" | "mobile" }) {
+  const query = useTransfers()
+  if (query.data !== undefined && query.data.length === 0) return <LimitEmpty tab="transfers" layout={layout} />
+  return <TransfersTable layout={layout} />
 }
 
 /** The tag of the three limit tabs while their rows are example rows: a live wallet next to the mock limit service (development). */
@@ -116,6 +123,7 @@ function TabContent({ tab, layout, view, hidden, holdings, refreshing }: Content
   if (tab === "open") return <OpenTab layout={layout} />
   if (tab === "fills") return <FillsTab layout={layout} />
   if (tab === "orders") return <OrdersTab layout={layout} />
+  if (tab === "transfers") return <TransfersTab layout={layout} />
   // "breakdown" is a mobile tab. Desktop shows it above the account tables.
   return null
 }

@@ -154,9 +154,18 @@ const COMPACT_OVERRIDES: Record<string, string | number | boolean> = {
   "paneProperties.horzGridProperties.color": "rgba(245,245,247,0)",
 }
 
-/** Empty bars kept after the last candle: almost none on a phone (like Jupiter's mobile chart), a little more on wide charts. */
-const RIGHT_OFFSET = 5
-const MOBILE_RIGHT_OFFSET = 1
+/**
+ * The desktop chart takes Jupiter's look but keeps its card and grid: TradingView's legend inside the plot (the pair, the OHLC values,
+ * the change and the volume) and the default white price line in the colour of the last candle. A custom line colour stays.
+ */
+function withDesktopLook(o: Record<string, string | number | boolean>): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = { ...o, "paneProperties.legendProperties.showLegend": true }
+  if (out["mainSeriesProperties.priceLineColor"] === DEFAULT_PRICE_LINE) out["mainSeriesProperties.priceLineColor"] = ""
+  return out
+}
+
+/** Empty bars kept after the last candle: one, like Jupiter, on mobile and desktop. */
+const RIGHT_OFFSET = 1
 
 const RANGE_VALUE: Record<RangeKey, string> = { "5y": "60M", "1y": "12M", "6m": "6M", "3m": "3M", "1m": "1M", "5d": "5D", "1d": "1D" }
 
@@ -303,7 +312,6 @@ export function TradingChart(props: TradingChartProps) {
           "header_widget",
           "left_toolbar",
           "timeframes_toolbar",
-          "legend_widget",
           "control_bar",
           "context_menus",
           "border_around_the_chart",
@@ -317,6 +325,8 @@ export function TradingChart(props: TradingChartProps) {
           "create_volume_indicator_by_default",
           "volume_force_overlay",
         ]
+        // The mobile chart has no legend. The desktop chart shows TradingView's legend in the plot.
+        if (handlers.current.compact) disabled.push("legend_widget")
         widget = new Widget({
           container: host,
           library_path: "/static/charting_library/",
@@ -332,9 +342,9 @@ export function TradingChart(props: TradingChartProps) {
           toolbar_bg: handlers.current.compact ? CHART_PAGE_BG : CHART_BG,
           disabled_features: disabled,
           enabled_features: ["hide_left_toolbar_by_default", "hide_resolution_in_legend"],
-          overrides: handlers.current.compact ? withPageBackground({ ...BASE_OVERRIDES, ...COMPACT_OVERRIDES }) : BASE_OVERRIDES,
+          overrides: handlers.current.compact ? withPageBackground({ ...BASE_OVERRIDES, ...COMPACT_OVERRIDES }) : withDesktopLook(BASE_OVERRIDES),
           studies_overrides: STUDY_OVERRIDES,
-          custom_formatters: { priceFormatterFactory: (info: { pricescale?: number } | null) => trimmedPriceFormatter(info, !!handlers.current.compact) },
+          custom_formatters: { priceFormatterFactory: (info: { pricescale?: number } | null) => trimmedPriceFormatter(info, true) },
         })
         widgetRef.current = widget
         // The widget iframe holds two hidden focusable items that trap Tab (WCAG 2.1.2). Take the iframe out of the Tab order.
@@ -369,10 +379,9 @@ export function TradingChart(props: TradingChartProps) {
           })
           // TradingView's default empty space after the last bar takes a large share of the plot. Keep only a few bars there.
           const time = chart.getTimeScale()
-          const offset = host.clientWidth < 640 ? MOBILE_RIGHT_OFFSET : RIGHT_OFFSET
           time.usePercentageRightOffset().setValue(false)
-          time.defaultRightOffset().setValue(offset)
-          time.setRightOffset(offset)
+          time.defaultRightOffset().setValue(RIGHT_OFFSET)
+          time.setRightOffset(RIGHT_OFFSET)
           watchResize(host, chart)
           chart.crossHairMoved().subscribe(null, (p: { time?: number }) => handlers.current.onCrosshair(typeof p.time === "number" ? p.time : null))
           handlers.current.onController({
@@ -402,7 +411,7 @@ export function TradingChart(props: TradingChartProps) {
               })
             },
             applyOverrides(o) {
-              widget?.applyOverrides((handlers.current.compact ? withPageBackground(o) : o) as never)
+              widget?.applyOverrides((handlers.current.compact ? withPageBackground(o) : withDesktopLook(o)) as never)
             },
             setTimezone(tz) {
               widget?.activeChart().getTimezoneApi().setTimezone(tz as never)

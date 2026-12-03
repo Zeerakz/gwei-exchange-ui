@@ -35,6 +35,7 @@ import {
   historyPointSchema,
   netWorthSchema,
   orderHistoryRowSchema,
+  transferRowSchema,
   withdrawQuoteSchema,
   type AdapterContext,
   type BalanceList,
@@ -44,6 +45,7 @@ import {
   type NetWorth,
   type OrderHistoryRow,
   type PortfolioService,
+  type TransferRow,
   type WithdrawQuote,
 } from "../contracts"
 import { floorDec, numToDec, percentOf, sumDec, trimDec, unitsToDec, usdOf } from "../decimal-math"
@@ -58,6 +60,8 @@ import { createPortfolioWrites } from "./portfolio.writes"
 /** Flip to `true` when the backend routes exist and answer the shapes described in the contract. Until then each call returns `[]`. */
 const HISTORY_ENDPOINT_READY = false
 const ORDERS_ENDPOINT_READY = false
+/** `GET /api/portfolio/{address}/transfers` does not exist yet (see `listTransfers` in the contract). */
+const TRANSFERS_ENDPOINT_READY = false
 
 // ---------------------------------------------------------------------------------------------------------------
 // Route schemas
@@ -100,6 +104,8 @@ const historyBodySchema = z.object({ data: z.array(z.object({ t: z.number(), usd
 /** Planned: `GET /api/orders/{address}/history` and `/fills` answer `{ success: true, data: [...] }` with the contract row shapes. */
 const orderRowsBodySchema = z.object({ data: z.array(orderHistoryRowSchema) })
 const fillRowsBodySchema = z.object({ data: z.array(fillRowSchema) })
+/** Planned: `GET /api/portfolio/{address}/transfers` answers `{ success: true, data: TransferRow[] }`. */
+const transferRowsBodySchema = z.object({ data: z.array(transferRowSchema) })
 
 // ---------------------------------------------------------------------------------------------------------------
 // Prices
@@ -356,6 +362,14 @@ export function createLivePortfolioService(ctx: AdapterContext): PortfolioServic
     return parseResponse(fillRowsBodySchema, res.body, "GET /api/orders/{address}/fills").data
   }
 
+  async function listTransfers(address: Address, opts?: { offset?: number; limit?: number }): Promise<TransferRow[]> {
+    if (!TRANSFERS_ENDPOINT_READY) return []
+    const res = await httpGet(`/api/portfolio/${address}/transfers?offset=${opts?.offset ?? 0}&limit=${opts?.limit ?? 50}`)
+    if (res.status === 404) return []
+    if (!res.ok) throw httpError("GET /api/portfolio/{address}/transfers", res)
+    return parseResponse(transferRowsBodySchema, res.body, "GET /api/portfolio/{address}/transfers").data
+  }
+
   /** An ERC-20 withdrawal: `max` is the whole token balance and the fee (in MON) comes from a `transfer` estimate. */
   async function getTokenWithdrawQuote(to: Address, token: Address, from: Address): Promise<WithdrawQuote> {
     const network = ctx.getNetwork()
@@ -423,6 +437,7 @@ export function createLivePortfolioService(ctx: AdapterContext): PortfolioServic
     getNetWorthHistory: (address, range) => getNetWorthHistory(address, range).catch((e: unknown) => Promise.reject(failure("portfolio.getNetWorthHistory", e))),
     listOrderHistory: (address, opts) => listOrderHistory(address, opts).catch((e: unknown) => Promise.reject(failure("portfolio.listOrderHistory", e))),
     listFills: (address, opts) => listFills(address, opts).catch((e: unknown) => Promise.reject(failure("portfolio.listFills", e))),
+    listTransfers: (address, opts) => listTransfers(address, opts).catch((e: unknown) => Promise.reject(failure("portfolio.listTransfers", e))),
     getWithdrawQuote,
   }
 
