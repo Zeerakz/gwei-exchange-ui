@@ -71,7 +71,8 @@ The channels `subscribe_candles` and `subscribe_orderbook` reject every paramete
 | GET, POST, DELETE | `/api/limit/*` (7 routes) | `limit.*` | needed |
 | GET, POST, DELETE | `/api/alerts*` (4 routes) | `alerts.*` | needed |
 | PUT | `/api/user/wallets/{address}/name` | `wallet.rename` | needed |
-| GET | `/api/portfolio/{address}/history` | `portfolio.getNetWorthHistory` | needed |
+| GET | `/api/portfolio/{address}/history` (each point has `t`, `usd` and an optional `flowUsd`, the net deposits so far) | `portfolio.getNetWorthHistory` | needed |
+| GET | `/api/portfolio/{address}/transfers` | `portfolio.listTransfers` | needed |
 | POST, GET | `/api/swaps/executions`, `/api/orders/{address}/history` | `portfolio.listOrderHistory` | needed |
 | GET | `/api/pairs/{pairAddress}/trades` with `side` | `book.getTrades` | needed |
 | GET | `/api/tokens/{address}/safety` | `market.getTokenSafety` | needed |
