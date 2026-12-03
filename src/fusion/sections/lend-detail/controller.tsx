@@ -214,15 +214,6 @@ export function DetailProvider({ data, market, children }: { data: DetailData; m
     [pathname],
   )
 
-  // A change of `?action=` after the first render (a link, back and forward) moves the tab and the sheet.
-  useEffect(() => {
-    if (paramAction === lastParam.current) return
-    lastParam.current = paramAction
-    if (!paramAction) return
-    setUserAct(paramAction)
-    setSheet(sheetFor(paramAction))
-  }, [paramAction])
-
   // An address, or a symbol in other case, becomes the symbol in the URL.
   useEffect(() => {
     const current = decodeURIComponent(pathname.split("/").pop() ?? "")
@@ -339,6 +330,27 @@ export function DetailProvider({ data, market, children }: { data: DetailData; m
     },
     [runner.isRunning, touch, writeAction],
   )
+  // A change of `?action=` after the first render (a link in the account panel, back and forward) moves the tab and the sheet.
+  // It resets the form like the form's own tabs do. While a transaction runs, the form keeps its action and the URL goes back.
+  useEffect(() => {
+    if (paramAction === lastParam.current) return
+    if (!paramAction) {
+      lastParam.current = paramAction
+      return
+    }
+    if (runner.isRunning) {
+      writeAction(action)
+      return
+    }
+    lastParam.current = paramAction
+    touch()
+    setUserAct(paramAction)
+    setAmountState("")
+    setIsMax(false)
+    setSheet(sheetFor(paramAction))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramAction])
+
   const chip = useCallback(
     (percent: 25 | 50 | 75) => {
       touch()

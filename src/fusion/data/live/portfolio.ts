@@ -99,8 +99,8 @@ const marketRouteSchema = z.object({
   }),
 })
 
-/** Planned: `GET /api/portfolio/{address}/history?range=` answers `{ success: true, data: [{ t: seconds, usd: string }] }`. */
-const historyBodySchema = z.object({ data: z.array(z.object({ t: z.number(), usd: z.string() })) })
+/** Planned: `GET /api/portfolio/{address}/history?range=` answers `{ success: true, data: [{ t: seconds, usd: string, flowUsd?: string }] }`. */
+const historyBodySchema = z.object({ data: z.array(z.object({ t: z.number(), usd: z.string(), flowUsd: z.string().optional() })) })
 /** Planned: `GET /api/orders/{address}/history` and `/fills` answer `{ success: true, data: [...] }` with the contract row shapes. */
 const orderRowsBodySchema = z.object({ data: z.array(orderHistoryRowSchema) })
 const fillRowsBodySchema = z.object({ data: z.array(fillRowSchema) })
@@ -342,7 +342,7 @@ export function createLivePortfolioService(ctx: AdapterContext): PortfolioServic
     if (!res.ok) throw httpError("GET /api/portfolio/{address}/history", res)
     const body = parseResponse(historyBodySchema, res.body, "GET /api/portfolio/{address}/history")
     return body.data
-      .map((p) => parseResponse(historyPointSchema, { time: p.t * 1000, usd: p.usd }, "portfolio.getNetWorthHistory"))
+      .map((p) => parseResponse(historyPointSchema, { time: p.t * 1000, usd: p.usd, flowUsd: p.flowUsd }, "portfolio.getNetWorthHistory"))
       .sort((a, b) => a.time - b.time)
   }
 

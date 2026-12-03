@@ -164,8 +164,9 @@ function withDesktopLook(o: Record<string, string | number | boolean>): Record<s
   return out
 }
 
-/** Empty bars kept after the last candle: one, like Jupiter, on mobile and desktop. */
+/** Empty bars kept after the last candle: one, like Jupiter. The mobile layout on a wide screen (640 px up, a tablet) keeps 5. */
 const RIGHT_OFFSET = 1
+const WIDE_MOBILE_RIGHT_OFFSET = 5
 
 const RANGE_VALUE: Record<RangeKey, string> = { "5y": "60M", "1y": "12M", "6m": "6M", "3m": "3M", "1m": "1M", "5d": "5D", "1d": "1D" }
 
@@ -327,6 +328,8 @@ export function TradingChart(props: TradingChartProps) {
         ]
         // The mobile chart has no legend. The desktop chart shows TradingView's legend in the plot.
         if (handlers.current.compact) disabled.push("legend_widget")
+        // The legend shows values only: its buttons (hide, settings, remove) would change indicators behind the Indicators dialog.
+        else disabled.push("delete_button_in_legend", "edit_buttons_in_legend", "format_button_in_legend", "show_hide_button_in_legend", "legend_context_menu", "legend_inplace_edit")
         widget = new Widget({
           container: host,
           library_path: "/static/charting_library/",
@@ -379,9 +382,10 @@ export function TradingChart(props: TradingChartProps) {
           })
           // TradingView's default empty space after the last bar takes a large share of the plot. Keep only a few bars there.
           const time = chart.getTimeScale()
+          const offset = handlers.current.compact && host.clientWidth >= 640 ? WIDE_MOBILE_RIGHT_OFFSET : RIGHT_OFFSET
           time.usePercentageRightOffset().setValue(false)
-          time.defaultRightOffset().setValue(RIGHT_OFFSET)
-          time.setRightOffset(RIGHT_OFFSET)
+          time.defaultRightOffset().setValue(offset)
+          time.setRightOffset(offset)
           watchResize(host, chart)
           chart.crossHairMoved().subscribe(null, (p: { time?: number }) => handlers.current.onCrosshair(typeof p.time === "number" ? p.time : null))
           handlers.current.onController({

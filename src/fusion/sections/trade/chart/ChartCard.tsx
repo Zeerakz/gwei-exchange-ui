@@ -86,7 +86,6 @@ function useChartModel(props: ChartCardProps) {
   const [controller, setController] = useState<ChartController | null>(null)
   const [feed, setFeed] = useState<FusionFeed | null>(null)
   const [ready, setReady] = useState(false)
-  const [cross, setCross] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
   const settings = useChartSettings((s) => s.settings)
   const bookAvailable = useHasOrderBook(props.pair)
@@ -100,11 +99,13 @@ function useChartModel(props: ChartCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller])
 
-  const bar = (cross != null ? feed?.barAt(cross) : null) ?? feed?.lastBar() ?? null
   void tick
   const empty = !!props.noData || (ready && !!feed?.isEmpty())
-  return { ui, chartView, bookAvailable, controller, setController, feed, setFeed, ready, setReady, setCross, bar, empty, settings }
+  return { ui, chartView, bookAvailable, controller, setController, feed, setFeed, ready, setReady, empty, settings }
 }
+
+/** The chart card no longer reads the crosshair: TradingView's legend shows the bar under it. */
+const noop = () => {}
 
 function Plot({ props, model, compact }: { props: ChartCardProps; model: ReturnType<typeof useChartModel>; compact?: boolean }) {
   const { ui, chartView } = model
@@ -125,7 +126,7 @@ function Plot({ props, model, compact }: { props: ChartCardProps; model: ReturnT
           onFeed={model.setFeed}
           onReady={() => model.setReady(true)}
           onInterval={(r) => r !== ui.interval && ui.setInterval(r)}
-          onCrosshair={model.setCross}
+          onCrosshair={noop}
         />
       </div>
       {chartView === "chart" && !model.ready && !props.noData && (

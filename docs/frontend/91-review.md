@@ -144,3 +144,4 @@ A fake context test of `sendTransaction` and `runPlan` passed 8 cases. No live b
 - Portfolio: new tab "Deposits & withdrawals" after Order history. It shows example rows in mock mode only, until `GET /api/portfolio/{address}/transfers` exists (18-portfolio.md).
 - Lend market (desktop): the Trade account panel sits under the chart and opens on Lending. Its Withdraw and Repay links move the form (17-lend-detail.md).
 - Trade (desktop): the chart controls are plain text, and TradingView's legend shows in the plot. The price line uses the last candle colour. The labels keep all decimals, and 1 empty bar follows the last candle. The grid stays. Mobile does not change (11-trade.md).
+- Review fixes: the live history keeps `flowUsd`, and the history ticks have steps from $0.10 to $1,000. The Lend panel links reset the form. The mobile chart on a tablet keeps 5 empty bars again (11, 17 and 18).

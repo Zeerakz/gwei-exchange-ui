@@ -43,7 +43,7 @@ export type HistorySubTab = "orders" | "fills"
 
 /**
  * The tab and the History sub tab. The URL (`?tab=`, `?hsub=`) sets them on entry, and every change writes back with
- * `history.replaceState`, so a tab switch needs no server round trip. A hidden tab falls back to Balances.
+ * `history.replaceState`, so a tab switch needs no server round trip. A hidden tab falls back to `defaultTab`.
  * `defaultTab` is the tab without `?tab=`: Balances on Trade, Lending on the Lend market page.
  */
 export function useAccountTab(defaultTab: AccountTab = "balances"): { tab: AccountTab; hsub: HistorySubTab; setTab: (t: AccountTab) => void; setHsub: (s: HistorySubTab) => void; limitOn: boolean; historyOn: boolean } {
@@ -69,7 +69,7 @@ export function useAccountTab(defaultTab: AccountTab = "balances"): { tab: Accou
     setHsubState(urlHsub === "fills" ? "fills" : "orders")
   }, [urlHsub])
   const hiddenTab = (tabState === "open" && !limitOn) || (tabState === "history" && !historyOn)
-  const tab: AccountTab = hiddenTab ? "balances" : tabState
+  const tab: AccountTab = hiddenTab ? defaultTab : tabState
   const write = useCallback((patch: Record<string, string | null>) => {
     const next = new URLSearchParams(window.location.search)
     for (const [k, v] of Object.entries(patch)) {

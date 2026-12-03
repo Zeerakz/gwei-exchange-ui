@@ -215,8 +215,9 @@ export function buildChart(points: readonly HistoryPoint[], opts: { mobile: bool
   const ys = values.map((v) => y(v))
   const line = xs.map((px, i) => `${px.toFixed(2)},${ys[i].toFixed(2)}`).join(" ")
 
-  // Ticks: the largest step that gives at least 3 values, then the 3 nearest the middle.
-  const STEPS = [10, 5, 2, 1, 0.5]
+  // Ticks: the largest step that gives at least 3 values, then the 3 nearest the middle. The steps reach from $1,000 (a large wallet)
+  // down to $0.10 (a P/L that moves a few cents), so the ticks do not bunch up or go missing.
+  const STEPS = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1]
   let step = 0.5
   let ticks: number[] = []
   for (const s of STEPS) {
@@ -261,8 +262,8 @@ export function buildChart(points: readonly HistoryPoint[], opts: { mobile: bool
 }
 
 function tickLabel(t: number, step: number, signed: boolean): string {
-  if (!signed) return `$${step < 1 ? t.toFixed(1) : Math.round(t)}`
-  const abs = step < 1 ? Math.abs(t).toFixed(1) : String(Math.round(Math.abs(t)))
+  if (!signed) return `$${step < 1 ? t.toFixed(1) : Math.round(t).toLocaleString("en-US")}`
+  const abs = step < 1 ? Math.abs(t).toFixed(1) : Math.round(Math.abs(t)).toLocaleString("en-US")
   if (Number(abs) === 0) return "$0"
   return `${t < 0 ? MINUS : "+"}$${abs}`
 }
